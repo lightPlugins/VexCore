@@ -2,6 +2,7 @@ package dev.vexsoft.core.paper.module;
 
 import dev.vexsoft.core.api.service.registry.ServiceOwner;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.paper.effect.service.VexPlayerWorldEffectsService;
 import dev.vexsoft.core.paper.interactiveui.service.InteractiveUiCoordinatorService;
 import dev.vexsoft.core.paper.interactiveui.service.VexInteractiveUiCoordinatorService;
 import dev.vexsoft.core.paper.packet.PacketVersions;
@@ -28,6 +29,7 @@ import dev.vexsoft.core.paper.packets.service.item.VexFakeItemMetaStoreService;
 import dev.vexsoft.core.paper.packets.service.version.PacketVersionService;
 import dev.vexsoft.core.paper.packets.service.version.VexPacketVersionService;
 import dev.vexsoft.core.paper.packets.version.PacketVersionDefinition;
+import dev.vexsoft.core.paper.service.effect.PlayerWorldEffectsService;
 import dev.vexsoft.core.paper.service.listeners.ListenerService;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -68,6 +70,7 @@ public final class PacketModule implements VexModule {
         services.register(InteractionTrackerService.class, VexInteractionTrackerService.class);
         services.register(FakeItemMetaStoreService.class, VexFakeItemMetaStoreService.class);
         services.register(PacketConnectionService.class, VexPacketConnectionService.class);
+        services.register(PlayerWorldEffectsService.class, VexPlayerWorldEffectsService.class);
         services.registerQueuedServices();
     }
 

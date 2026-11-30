@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.awt.AlphaComposite;
 import java.awt.RenderingHints;
+import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -298,15 +300,35 @@ public final class VexUIModelPackGenerator implements AutoCloseable {
         if (cached != null) {
             return cached;
         }
-        BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes(asset(texture, "textures", ".png"))));
-        if (image == null) {
-            throw new IOException("Invalid model texture " + texture);
-        }
+        BufferedImage image = readTexture(new ByteArrayInputStream(bytes(asset(texture, "textures", ".png"))));
         if (image.getHeight() > image.getWidth()) {
             image = image.getSubimage(0, 0, image.getWidth(), image.getWidth());
         }
         images.put(texture, image);
         return image;
+    }
+
+    /** Decodes PNG samples as Minecraft does, including gray textures that Java2D otherwise brightens. */
+    public static BufferedImage readTexture(final InputStream stream) throws IOException {
+        var image = ImageIO.read(stream);
+        if (image == null) {
+            throw new IOException("Invalid item texture");
+        }
+        if (image.getColorModel().getColorSpace().getType() != ColorSpace.TYPE_GRAY) {
+            return image;
+        }
+        // NativeImage expands a stored gray sample directly to RGB. Java's gray ICC profile instead
+        // applies a linear-to-sRGB transform (e.g. the iron helmet's 45 would become 117).
+        var raster = image.getRaster();
+        int maximum = (1 << raster.getSampleModel().getSampleSize(0)) - 1;
+        var output = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int gray = (raster.getSample(x, y, 0) * 255 + maximum / 2) / maximum;
+                output.setRGB(x, y, (image.getRGB(x, y) & 0xff000000) | gray * 0x010101);
+            }
+        }
+        return output;
     }
 
     private byte[] bytes(final String path) throws IOException {

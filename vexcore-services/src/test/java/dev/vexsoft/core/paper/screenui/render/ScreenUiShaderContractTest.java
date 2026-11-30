@@ -2,8 +2,10 @@ package dev.vexsoft.core.paper.screenui.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.vexsoft.core.paper.screenui.UiTextFont;
 import dev.vexsoft.core.paper.screenui.UiTexture;
 import dev.vexsoft.core.paper.screenui.animation.UiTransition;
+import dev.vexsoft.core.paper.screenui.layout.HorizontalAlignment;
 import dev.vexsoft.core.paper.screenui.layout.ScreenAnchor;
 import dev.vexsoft.core.paper.screenui.layout.TextBlockLayout;
 import dev.vexsoft.core.paper.screenui.layout.TextureLayout;
@@ -14,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -75,6 +78,25 @@ final class ScreenUiShaderContractTest {
             sprite, TextureLayout.builder()
                 .anchor(ScreenAnchor.TOP_CENTER).x(-180).y(8).scale(0.7).build(), version
         ));
+    }
+
+    @Test
+    void contributedTextUsesItsOwnAdvancesAndAnchoredFont() {
+        var font = new UiTextFont(Key.key("demo:hud/minecraft"),
+            Map.of((int) '1', 6, (int) ' ', 4, (int) '.', 2, (int) '?', 6));
+        var layout = TextBlockLayout.builder().anchor(ScreenAnchor.TOP_CENTER).scale(0.6)
+            .horizontalAlignment(HorizontalAlignment.CENTER).x(50).font(font).build();
+        List<Component> text = List.of(Component.text("1 1"));
+
+        var line = ScreenUiRenderer.layout(text, layout).getFirst();
+        assertEquals(16, line.width());
+        assertEquals(42, line.x());
+        var rendered = ScreenUiRenderer.text(text, layout, version);
+        var glyphRun = rendered.children().stream()
+            .filter(component -> component instanceof TextComponent run && run.content().equals("1 1"))
+            .findFirst().orElseThrow();
+        assertEquals(Key.key("demo:ui/v26_3/text/hud/minecraft/60/top_center"), glyphRun.font());
+        assertThrows(IllegalArgumentException.class, () -> TextBlockLayout.builder().font(font).build());
     }
 
     @Test

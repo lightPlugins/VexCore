@@ -60,7 +60,7 @@ public final class VexTransferDisplayService implements TransferDisplayService, 
                 if (remove(owner, display)) {
                     var sound = display.presentation().arrivalSound();
                     if (sound != null && sound.volume() > 0) {
-                        player.playSound(player.getLocation(), sound.type(), SoundCategory.MASTER,
+                        player.playSound(player, sound.type(), SoundCategory.MASTER,
                             sound.volume(), sound.pitch());
                     }
                 }

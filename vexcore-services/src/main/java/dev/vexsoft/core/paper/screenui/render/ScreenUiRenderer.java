@@ -1,5 +1,6 @@
 package dev.vexsoft.core.paper.screenui.render;
 
+import dev.vexsoft.core.paper.screenui.UiTextFont;
 import dev.vexsoft.core.paper.screenui.UiTexture;
 import dev.vexsoft.core.paper.screenui.animation.UiAnimation;
 import dev.vexsoft.core.paper.screenui.animation.UiTransition;
@@ -22,6 +23,7 @@ import net.kyori.adventure.text.format.ShadowColor;
 import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.jspecify.annotations.Nullable;
 
 /** Pure bounded layout compiler for the VexCore bitmap font contract. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -51,7 +53,7 @@ public final class ScreenUiRenderer {
 
         for (Component component : copy) {
             paragraphs.add(new ArrayList<>());
-            flatten(component, Style.empty(), paragraphs, budget, 0);
+            flatten(component, Style.empty(), paragraphs, budget, 0, layout.font());
         }
 
         List<List<Glyph>> wrapped = new ArrayList<>();
@@ -94,7 +96,8 @@ public final class ScreenUiRenderer {
         Style inherited,
         List<List<Glyph>> lines,
         int[] budget,
-        int depth
+        int depth,
+        @Nullable UiTextFont bitmapFont
     ) {
         if (--budget[0] < 0 || depth > 32) {
             throw new IllegalArgumentException("UI component tree is too large");
@@ -132,7 +135,7 @@ public final class ScreenUiRenderer {
             if (icon && point != 0xE001) {
                 throw new IllegalArgumentException("Unsupported UI icon code point: " + point);
             }
-            String glyphText = icon ? Character.toString(point) : ScreenUiFont.fallback(point);
+            String glyphText = icon ? Character.toString(point) : ScreenUiFont.fallback(point, bitmapFont);
             if ((budget[0] -= glyphText.codePointCount(0, glyphText.length()) - 1) < 0) {
                 throw new IllegalArgumentException("UI text exceeds its character budget");
             }
@@ -140,7 +143,7 @@ public final class ScreenUiRenderer {
                 style = style.decoration(TextDecoration.BOLD, false);
             }
             for (int glyph : glyphText.codePoints().toArray()) {
-                int width = icon ? 13 : ScreenUiFont.advance(glyph);
+                int width = icon ? 13 : ScreenUiFont.advance(glyph, bitmapFont);
                 if (style.decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE) {
                     width++;
                 }
@@ -149,7 +152,7 @@ public final class ScreenUiRenderer {
         }
 
         for (Component child : component.children()) {
-            flatten(child, style, lines, budget, depth + 1);
+            flatten(child, style, lines, budget, depth + 1, bitmapFont);
         }
     }
 
@@ -157,7 +160,7 @@ public final class ScreenUiRenderer {
         List<List<Glyph>> paragraphs = new ArrayList<>();
 
         paragraphs.add(new ArrayList<>());
-        flatten(component, Style.empty(), paragraphs, new int[]{4096}, 0);
+        flatten(component, Style.empty(), paragraphs, new int[]{4096}, 0, null);
         List<List<Glyph>> result = new ArrayList<>();
         TextBlockLayout layout = TextBlockLayout.builder().maxWidth(maxWidth).build();
 
@@ -216,7 +219,7 @@ public final class ScreenUiRenderer {
                 Glyph dot = new Glyph(
                     ".",
                     remaining.getFirst().style(),
-                    ScreenUiFont.advance('.') + (
+                    ScreenUiFont.advance('.', layout.font()) + (
                         remaining.getFirst().style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE ? 1
                             : 0)
                 );
@@ -273,18 +276,7 @@ public final class ScreenUiRenderer {
         var output = Component.text();
 
         for (Line line : layout(input, layout)) {
-            Key font = layout.anchor() == null ? Key.key("vexcore:ui/text/y_" + line.y())
-                : Objects.requireNonNull(version, "Anchored UI requires a version adapter")
-                    .textFont(
-                        layout.anchor(),
-                        line.y(),
-                        layout.animation() != null,
-                        layout.scale()
-                    );
-            if (layout.transition() != null) {
-                font = Objects.requireNonNull(version, "Transition requires a version adapter")
-                    .transitionTextFont(layout.anchor(), line.y(), layout.scale(), layout.transition());
-            }
+            Key font = textFont(layout, line.y(), version);
             int transport = layout.anchor() == null ? 0 : version.horizontalTransport(line.y());
 
             output.append(space(line.x() + transport));
@@ -335,6 +327,21 @@ public final class ScreenUiRenderer {
 
     public static Component texture(UiTexture texture, TextureLayout layout) {
         return texture(texture, layout, null);
+    }
+
+    private static Key textFont(TextBlockLayout layout, int y, @Nullable ScreenUiVersionDefinition version) {
+        if (layout.anchor() == null) {
+            return Key.key("vexcore:ui/text/y_" + y);
+        }
+
+        var adapter = Objects.requireNonNull(version, "Anchored UI requires a version adapter");
+        if (layout.font() != null) {
+            return adapter.contributedTextFont(layout.font().asset(), layout.anchor(), y, layout.scale());
+        }
+        if (layout.transition() != null) {
+            return adapter.transitionTextFont(layout.anchor(), y, layout.scale(), layout.transition());
+        }
+        return adapter.textFont(layout.anchor(), y, layout.animation() != null, layout.scale());
     }
 
     private static Component textRun(StringBuilder text, Style style, Key font, boolean anchored) {

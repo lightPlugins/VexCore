@@ -12,6 +12,8 @@ public final class VexUIMetrics {
 
     private final int[] text = new int[Character.MAX_VALUE + 1];
     private final Map<Integer, Integer> supplementary;
+    private final int[] compactText = new int[Character.MAX_VALUE + 1];
+    private final Map<Integer, Integer> compactSupplementary;
     private final int[][] tiles = new int[3][257];
     private final Map<Key, Map<Integer, Icon>> icons;
 
@@ -30,6 +32,7 @@ public final class VexUIMetrics {
         }
         Arrays.fill(text, -1);
         Map<Integer, Integer> extra = new HashMap<>();
+        Map<Integer, Integer> compactExtra = new HashMap<>();
         Map<Key, Map<Integer, Icon>> sprites = new HashMap<>();
         for (String key : values.stringPropertyNames()) {
             if (key.startsWith("text.") && Character.isDigit(key.charAt(5))) {
@@ -39,6 +42,14 @@ public final class VexUIMetrics {
                     text[point] = advance;
                 } else {
                     extra.put(point, advance);
+                }
+            } else if (key.startsWith("compact.")) {
+                int point = Integer.parseInt(key.substring(8));
+                int advance = Integer.parseInt(values.getProperty(key));
+                if (point < compactText.length) {
+                    compactText[point] = advance;
+                } else {
+                    compactExtra.put(point, advance);
                 }
             } else if (key.startsWith("tile.0_")) {
                 tiles[key.charAt(7) - '0'][Integer.parseInt(key.substring(9))] = Integer.parseInt(values.getProperty(key));
@@ -52,6 +63,7 @@ public final class VexUIMetrics {
             }
         }
         supplementary = Map.copyOf(extra);
+        compactSupplementary = Map.copyOf(compactExtra);
         sprites.replaceAll((sprite, sizes) -> Map.copyOf(sizes));
         icons = Map.copyOf(sprites);
     }
@@ -61,8 +73,15 @@ public final class VexUIMetrics {
     }
 
     public int advance(final int point, final boolean bold) {
+        return advance(point, bold, false);
+    }
+
+    public int advance(final int point, final boolean bold, final boolean compact) {
         int resolved = character(point);
-        return (resolved < text.length ? text[resolved] : supplementary.get(resolved)) + (bold ? 1 : 0);
+        int advance = resolved < text.length
+            ? (compact ? compactText[resolved] : text[resolved])
+            : (compact ? compactSupplementary : supplementary).get(resolved);
+        return advance + (bold ? 1 : 0);
     }
 
     public int tile(final int color, final int kind, final int width) {

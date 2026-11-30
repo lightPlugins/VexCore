@@ -20,6 +20,7 @@ import dev.vexsoft.core.api.service.registry.Dependencies;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
 import dev.vexsoft.core.api.teleport.TeleportStatus;
 import dev.vexsoft.core.api.teleport.TransferOptions;
+import dev.vexsoft.core.api.world.ServerPosition;
 import dev.vexsoft.core.common.data.redis.IndeterminateCommitException;
 import dev.vexsoft.core.common.messaging.teleport.TeleportCompletion;
 import dev.vexsoft.core.common.messaging.teleport.TeleportMessages;
@@ -59,6 +60,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 
 /** Runs profile transitions through fenced persistence and entity-thread native state restoration. */
 @Dependencies({PlayerDataCoordinatorService.class, ProfileLeaseService.class, ProfileStorageService.class,
@@ -166,6 +168,10 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
 
     @Override
     public CompletableFuture<Void> initialize(final VexPlayer player) {
+        return initialize(player, null);
+    }
+
+    private CompletableFuture<Void> initialize(final VexPlayer player, final @Nullable ServerPosition recovery) {
         DomainBinding current = binding;
         if (current == null) {
             suspended.add(player);
@@ -228,7 +234,8 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
                                 && expected.membershipEpoch() == selection.membershipEpoch())) {
                             return CompletableFuture.failedFuture(new IllegalStateException("Transferred profile changed"));
                         }
-                        return activate(player, selection);
+                        var destination = session.arrival == null ? recovery : session.arrival.destination();
+                        return activate(player, selection, destination);
                     });
                     return session.arrival == null ? restored : finishArrival(player, session.arrival, restored);
                 });
@@ -245,6 +252,14 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
 
     @Override
     public CompletableFuture<Void> activate(final VexPlayer player, final ProfileSelection selection) {
+        return activate(player, selection, null);
+    }
+
+    private CompletableFuture<Void> activate(
+        final VexPlayer player,
+        final ProfileSelection selection,
+        final @Nullable ServerPosition arrival
+    ) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(selection, "selection");
         DomainBinding current = requireBinding(selection.domain());
@@ -327,8 +342,8 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
                             throw new IllegalStateException("Initial profile respawn did not complete");
                         }
                         PaperProfileStateCodec.apply(platform, state);
-                        return session.arrival != null && session.arrival.destination() != null
-                            ? current.participant().arrivalDestination(platform, session.arrival.destination())
+                        return arrival != null
+                            ? current.participant().arrivalDestination(platform, arrival)
                             : current.participant().destination(platform, state, previous == null);
                     })).thenCompose(destination -> destination)
                         .thenCompose(location -> activationEntity(player, platform, session, previous == null, () -> {
@@ -739,11 +754,23 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
 
     @Override
     public CompletableFuture<Void> resume(final VexPlayer player) {
+        return resumeAt(player, null);
+    }
+
+    @Override
+    public CompletableFuture<Void> resume(final VexPlayer player, final ServerPosition destination) {
+        if (!Objects.requireNonNull(destination, "destination").server().value().equals(serverId)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Recovery destination is not local"));
+        }
+        return resumeAt(player, destination);
+    }
+
+    private CompletableFuture<Void> resumeAt(final VexPlayer player, final @Nullable ServerPosition recovery) {
         Session previous = sessions.get(player);
         CompletableFuture<Void> drained = previous == null ? CompletableFuture.completedFuture(null) : retire(player);
         return drained.thenCompose(ignored -> {
             sessions.remove(player);
-            return initialize(player).thenRun(() -> suspended.remove(player));
+            return initialize(player, recovery).thenRun(() -> suspended.remove(player));
         });
     }
 

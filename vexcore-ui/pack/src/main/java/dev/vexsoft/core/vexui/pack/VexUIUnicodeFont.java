@@ -64,6 +64,9 @@ public final class VexUIUnicodeFont {
                             .add(new Glyph(point, bits, width, left, right));
                         metrics.append("text.").append(point).append('=')
                             .append(Math.round(inkWidth / 2f) + 1).append('\n');
+                        metrics.append("compact.").append(point).append('=')
+                            .append(Math.round(inkWidth * VexUIPackGenerator.compactSize(8) / (float) CELL_HEIGHT) + 1)
+                            .append('\n');
                     }
                 }
             }

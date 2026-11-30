@@ -52,12 +52,23 @@ public final class VexUIPackGeneratorTest {
         assertEquals("6", properties.getProperty("text.65"));
         assertEquals("2", properties.getProperty("text.105"));
         assertEquals("4", properties.getProperty("text.32"));
+        assertEquals("4", properties.getProperty("compact.65"));
+        assertEquals("3", properties.getProperty("compact.32"));
         for (int offset = 0; offset < 9; offset++) {
             String text = Files.readString(first.resolve("assets/vexcore/font/vexui/text/y_" + offset + ".json"));
             assertTrue(text.contains("minecraft:font/ascii.png"));
             assertTrue(text.contains("minecraft:font/accented.png"));
             assertTrue(text.contains("minecraft:font/nonlatin_european.png"));
             assertFalse(text.contains("vexcore:vexui/text.png"));
+            var compact = new ObjectMapper().readTree(first.resolve("assets/vexcore/font/vexui/text/compact/y_"
+                + offset + ".json").toFile()).get("providers");
+            assertEquals(3, compact.get(0).path("advances").path(" ").asInt());
+            for (var glyphs : compact) {
+                if (glyphs.path("file").asText().equals("minecraft:font/ascii.png")) {
+                    assertEquals(5, glyphs.path("height").asInt());
+                    assertEquals(5 - offset, glyphs.path("ascent").asInt());
+                }
+            }
         }
         assertFalse(Files.exists(first.resolve("VEXUI-FONT-LICENSE.txt")));
         assertEquals(Files.readString(first.resolve("vexui-manifest.properties")),

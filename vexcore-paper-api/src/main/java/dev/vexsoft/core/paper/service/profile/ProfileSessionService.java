@@ -6,6 +6,7 @@ import dev.vexsoft.core.api.player.profile.ProfileDomain;
 import dev.vexsoft.core.api.player.profile.ProfileMutation;
 import dev.vexsoft.core.api.player.profile.ProfileSelection;
 import dev.vexsoft.core.api.service.registry.VexService;
+import dev.vexsoft.core.api.world.ServerPosition;
 import dev.vexsoft.core.paper.profile.PaperProfileParticipant;
 import java.util.List;
 import java.util.Optional;
@@ -61,6 +62,9 @@ public interface ProfileSessionService extends VexService {
 
     /** Reacquires the durable selected context after a failed transfer, using a fresh session identity. */
     CompletableFuture<Void> resume(VexPlayer player);
+
+    /** Reacquires the selected context and uses the participant's explicit local arrival route. */
+    CompletableFuture<Void> resume(VexPlayer player, ServerPosition destination);
 
     /** Releases connection-only guards after the platform player is unbound, without discarding pending saves. */
     default void disconnected(final VexPlayer player) {

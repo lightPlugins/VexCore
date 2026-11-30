@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.vexsoft.core.paper.mob.event.MobDamageEvent;
+import dev.vexsoft.core.paper.mob.event.MobDamagedEvent;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
@@ -41,5 +42,19 @@ final class MobDamageEventTest {
 
         assertEquals(0.0D, event.getDamage());
         assertTrue(event.isCancelled());
+    }
+
+    @Test
+    void appliedHitSeparatesResolvedDamageFromHealthLostOnALethalHit() {
+        var mob = new MobSnapshot(new MobHandle(UUID.randomUUID(), MobKey.of("test", "fish")), UUID.randomUUID(),
+            MobScope.global(), new Location(null, 4, 64, 8), 8, 20, 1, 0.2, 180, Optional.empty());
+        var partial = new MobDamagedEvent(mob, null, new MobDamageResult(true, false, 8, 4.5), 0.6, 1);
+        var lethal = new MobDamagedEvent(mob, null, new MobDamageResult(true, true, 8, 0), 0.6, 1, 20);
+        assertEquals(3.5, partial.getDamage());
+        assertEquals(3.5, partial.getHitDamage());
+        assertEquals(8, lethal.getDamage());
+        assertEquals(20, lethal.getHitDamage());
+        assertEquals(64, lethal.getMob().location().getY());
+        assertEquals(0.6, lethal.getWidth());
     }
 }

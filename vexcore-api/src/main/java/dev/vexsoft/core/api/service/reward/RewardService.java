@@ -2,8 +2,10 @@ package dev.vexsoft.core.api.service.reward;
 
 import dev.vexsoft.core.api.configuration.ConfigurationSection;
 import dev.vexsoft.core.api.service.registry.VexService;
+import dev.vexsoft.core.currency.CurrencyKey;
 import dev.vexsoft.core.execution.PlayerExecutionContext;
 import dev.vexsoft.core.execution.TypedExecutionDescription;
+import dev.vexsoft.core.number.WholeAmount;
 import dev.vexsoft.core.reward.CompiledRewards;
 import dev.vexsoft.core.reward.PreparedRewards;
 import dev.vexsoft.core.reward.RewardExecutionReport;
@@ -28,6 +30,13 @@ public interface RewardService extends VexService {
      * Call inside its transaction, once, instead of grantPrepared; this method does not grant anything.
      */
     default void notifyDelivered(PreparedRewards rewards, PlayerExecutionContext context) {
+    }
+
+    /**
+     * Records a currency credit granted outside the reward compiler. Call once after the wallet accepts the credit
+     * and inside its transaction so the receipt is discarded on rollback.
+     */
+    default void notifyCurrencyDelivered(CurrencyKey currency, WholeAmount amount, PlayerExecutionContext context) {
     }
 
     /** Compiles every direct key in a reward section. */

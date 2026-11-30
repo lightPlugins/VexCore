@@ -1,15 +1,27 @@
 package dev.vexsoft.core.paper.screenui.layout;
 
+import dev.vexsoft.core.paper.screenui.UiTextFont;
 import dev.vexsoft.core.paper.screenui.animation.UiAnimation;
 import dev.vexsoft.core.paper.screenui.animation.UiTransition;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /** GUI pixels relative to the center of the bossbar title; positive Y points down. */
 @Builder
 public record TextBlockLayout(int x, int y, int maxWidth, int lineSpacing, HorizontalAlignment horizontalAlignment,
                               VerticalAlignment verticalAlignment, TextOverflow overflow, int layer,
                               ScreenAnchor anchor, UiAnimation animation, boolean compact, double scale,
-                              UiTransition transition) {
+                              UiTransition transition, @Nullable UiTextFont font) {
+
+    /** Preserves the constructor using the standard Screen UI font. */
+    public TextBlockLayout(
+        int x, int y, int maxWidth, int lineSpacing, HorizontalAlignment horizontalAlignment,
+        VerticalAlignment verticalAlignment, TextOverflow overflow, int layer, ScreenAnchor anchor,
+        UiAnimation animation, boolean compact, double scale, UiTransition transition
+    ) {
+        this(x, y, maxWidth, lineSpacing, horizontalAlignment, verticalAlignment, overflow, layer,
+            anchor, animation, compact, scale, transition, null);
+    }
 
     /** Preserves the existing scale-aware constructor without a short transition. */
     public TextBlockLayout(
@@ -118,6 +130,10 @@ public record TextBlockLayout(int x, int y, int maxWidth, int lineSpacing, Horiz
 
         if (animation != null && transition != null) {
             throw new IllegalArgumentException("Toast and short transition cannot share an element");
+        }
+
+        if (font != null && (anchor == null || animation != null || transition != null)) {
+            throw new IllegalArgumentException("Contributed text fonts require a static screen anchor");
         }
 
         if (Math.abs((long) x) > 512 || (anchor == null ? y < 0 || y > 240 : y < -256 || y > 256)) {

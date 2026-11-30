@@ -645,6 +645,30 @@ class VexProfileSessionServiceTest {
     }
 
     @Test
+    void aFailedTransferResumesAtTheExplicitLocalDestination() throws Exception {
+        try (var fixture = new Fixture()) {
+            var original = fixture.context();
+            int ordinarySpawns = fixture.spawns;
+            var garden = new ServerPosition(new ServerId("isles-1"), new WorldKey("minecraft", "garden_test"),
+                0.5, 80, 0.5, 45, 0);
+            fixture.sessions.retire(fixture.player).get(5, TimeUnit.SECONDS);
+            fixture.failSpawn = true;
+            fixture.arrival = new CompletableFuture<>();
+
+            var resumed = fixture.sessions.resume(fixture.player, garden);
+            fixture.resolvingArrival.get(5, TimeUnit.SECONDS);
+            assertEquals(garden, fixture.resolvedArrival);
+            assertFalse(resumed.isDone());
+            fixture.arrival.complete(new Location(null, 0.5, 80, 0.5, 45, 0));
+            resumed.get(5, TimeUnit.SECONDS);
+
+            assertEquals(ordinarySpawns, fixture.spawns);
+            assertTrue(fixture.context().fence() > original.fence());
+            assertTrue(fixture.sessions.isReady(fixture.player));
+        }
+    }
+
+    @Test
     void aSessionWithoutWritableOwnershipCannotMove() throws Exception {
         try (var fixture = new Fixture()) {
             fixture.sessions.save(fixture.player).get(5, TimeUnit.SECONDS);
@@ -993,6 +1017,33 @@ class VexProfileSessionServiceTest {
     }
 
     @Test
+    void failedDestinationArrivalPreparesAReplacementTicketForTheGardenSpawn() throws Exception {
+        try (var fixture = new Fixture(false)) {
+            fixture.failRestore = true;
+            var source = new ServerId("garden-1");
+            var garden = new ServerPosition(source, new WorldKey("minecraft", "garden_test"),
+                0.5, 80, 0.5, 45, 0);
+            var floor = new ServerPosition(new ServerId("isles-1"), new WorldKey("minecraft", "nexus_floor_1"),
+                0.5, 80, 0.5, 45, 0);
+            var expected = new PlayerProfileContext(DOMAIN, fixture.profile, fixture.player.getUniqueId(),
+                UUID.randomUUID(), 1, 1, 1);
+            var ticket = new PlayerTransferTicket(UUID.randomUUID(), fixture.player.getUniqueId(),
+                source.value(), floor.server().value(), floor, List.of(expected), System.currentTimeMillis() + 30_000,
+                null, false, new TransferOptions(null, null, false, garden));
+            fixture.transfers.prepare(ticket).get(5, TimeUnit.SECONDS);
+
+            assertThrows(ExecutionException.class,
+                () -> fixture.sessions.initialize(fixture.player).get(5, TimeUnit.SECONDS));
+
+            var recovery = fixture.transfers.claim(fixture.player.getUniqueId(), source.value(), UUID.randomUUID())
+                .get(5, TimeUnit.SECONDS).orElseThrow();
+            assertEquals(garden, recovery.destination());
+            assertEquals(List.of(expected), recovery.profiles());
+            assertEquals(1, fixture.kicks);
+        }
+    }
+
+    @Test
     void explicitArrivalWaitsForItsWorldResolverAndBypassesTheOrdinarySpawn() throws Exception {
         try (var fixture = new Fixture(false)) {
             fixture.failSpawn = true;
@@ -1088,6 +1139,7 @@ class VexProfileSessionServiceTest {
         private final AutoCloseable participant;
         private CompletableFuture<Location> arrival = CompletableFuture.completedFuture(new Location(null, 0, 80, 0));
         private final CompletableFuture<Void> resolvingArrival = new CompletableFuture<>();
+        private ServerPosition resolvedArrival;
         private boolean failSpawn;
         private int spawns;
         private final AtomicBoolean rejectFirstAcquire = new AtomicBoolean();
@@ -1339,6 +1391,7 @@ class VexProfileSessionServiceTest {
 
                 @Override
                 public CompletableFuture<Location> arrivalDestination(final Player owner, final ServerPosition destination) {
+                    resolvedArrival = destination;
                     resolvingArrival.complete(null);
                     return arrival;
                 }

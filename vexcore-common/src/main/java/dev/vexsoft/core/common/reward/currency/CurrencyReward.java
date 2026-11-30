@@ -69,6 +69,9 @@ public final class CurrencyReward implements Reward {
     }
 
     private CompiledExpression amount(final Object configured) {
+        if (configured instanceof WholeAmount fixed) {
+            return new ConstantExpression(new BigDecimal(fixed.toBigInteger()));
+        }
         if (!(configured instanceof Map<?, ?>) && !(configured instanceof ConfigurationSection)) {
             return expressions.compile(Objects.toString(configured));
         }
@@ -191,7 +194,8 @@ public final class CurrencyReward implements Reward {
         public List<RewardNotification> notifications(final PlayerExecutionContext context) {
             return evaluate(context).entrySet().stream().map(entry -> new RewardNotification(
                 "currency:" + entry.getKey().getKey(),
-                localizations.getName(context.player(), entry.getKey().getKey()), "minecraft:gold_nugget",
+                localizations.getName(context.player(), entry.getKey().getKey()),
+                entry.getKey().getDefinition().getRewardIcon(),
                 new BigDecimal(entry.getValue().toBigInteger())
             )).toList();
         }

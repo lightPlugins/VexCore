@@ -226,7 +226,9 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
                 if (preparation.retiring && (cancelled || !preparation.published)
                     && playerData.find(request.playerId()).orElse(null) == player
                     && player.findPlatformPlayer(Player.class).isPresent()) {
-                    return profiles.resume(player);
+                    var destination = preparation.request.options().recoveryDestination();
+                    return destination != null && destination.server().equals(serverIdentity.getServerId())
+                        ? profiles.resume(player, destination) : profiles.resume(player);
                 }
                 return CompletableFuture.completedFuture(null);
             }).whenComplete((ignored, failure) -> {

@@ -161,8 +161,8 @@ public final class VexUILayout {
         if (node.size().height() >= 0) {
             return node.size().height();
         }
-        if (node instanceof VexUIText) {
-            return 12;
+        if (node instanceof VexUIText label) {
+            return label.compact() ? 9 : 12;
         }
         if (node instanceof VexUIParagraph paragraph) {
             return text.wrap(paragraph.text(), width, paragraph.maximumLines()).size() * 12;
@@ -227,7 +227,7 @@ public final class VexUILayout {
             return naturalWidth(cell.content(), childPath(path, cell.content(), 0));
         }
         if (node instanceof VexUIText label) {
-            return text.width(label.text());
+            return text.width(label.text(), label.compact());
         }
         if (node instanceof VexUIParagraph paragraph) {
             return text.width(paragraph.text());

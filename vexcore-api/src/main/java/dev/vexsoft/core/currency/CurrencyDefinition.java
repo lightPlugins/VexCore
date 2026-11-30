@@ -5,6 +5,9 @@ import dev.vexsoft.core.number.WholeAmount;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Getter;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.format.TextColor;
+import org.jspecify.annotations.Nullable;
 
 /** Immutable balance and localization rules for one virtual currency. */
 public final class CurrencyDefinition {
@@ -18,6 +21,10 @@ public final class CurrencyDefinition {
     private final String nameKey;
     @Getter
     private final String formatKey;
+    @Getter
+    private final String rewardIcon;
+    @Getter
+    private final @Nullable TextColor textColor;
     @Getter
     private final PlayerDataScope dataScope;
     @Getter
@@ -39,6 +46,8 @@ public final class CurrencyDefinition {
 
         nameKey = requireLocalizationKey(builder.nameKey, "nameKey");
         formatKey = requireLocalizationKey(builder.formatKey, "formatKey");
+        rewardIcon = builder.rewardIcon;
+        textColor = builder.textColor;
     }
 
     /** Starts building a definition for the supplied stable key. */
@@ -70,6 +79,8 @@ public final class CurrencyDefinition {
         private WholeAmount maximumBalance;
         private String nameKey;
         private String formatKey;
+        private String rewardIcon = "minecraft:gold_nugget";
+        private @Nullable TextColor textColor;
 
         private Builder(final CurrencyKey key) {
             this.key = Objects.requireNonNull(key, "key");
@@ -117,6 +128,18 @@ public final class CurrencyDefinition {
         public Builder formatKey(final String value) {
             formatKey = value;
 
+            return this;
+        }
+
+        /** Sets the item model or vanilla item used for this currency's reward cards. */
+        public Builder rewardIcon(final String value) {
+            rewardIcon = Key.key(Objects.requireNonNull(value, "reward icon")).asString();
+            return this;
+        }
+
+        /** Applies a configured fallback color to the localized currency name and amount. */
+        public Builder textColor(final @Nullable TextColor value) {
+            textColor = value;
             return this;
         }
 

@@ -55,7 +55,18 @@ vec4 vex_dialog_art_position(vec4 position, vec2 uv) {
     } else {
         ivec2 point = clamp(ivec2(floor(texel)), ivec2(0), atlas - 1);
         mark = ivec4(round(texelFetch(Sampler0, point, 0) * 255.0));
-        if (mark.r != 73 || mark.g != 86 || mark.a != 1 || mark.b < 91 || mark.b > 98) return position;
+        if (mark.r != 73 || mark.g != 86 || mark.a != 1 || mark.b < 91 || mark.b > 99) return position;
+    }
+    // A slider arrives at its native destination, with signed distance and start tick in the tint.
+    if (mark.b == 99) {
+        if (!tab) return position;
+        int motion = ((rgb.b - 208) << 9) | ((rgb.g - 224) << 4) | (rgb.r - 224);
+        float age = mod(GameTime * 24000.0 - float(motion & 63), 64.0);
+        if (age > 56.0) age -= 64.0;
+        position.x += float((motion >> 6) - 128) * (1.0 - smoothstep(0.0, 9.0, age));
+        vexOwned = 1.0;
+        vexAnimatedColor = vec4(1.0, 1.0, 1.0, Color.a);
+        return position;
     }
     if (tab && mark.b != 93) return position;
     if ((legacyPanorama || opaqueBacking) && mark.b < 95) return position;

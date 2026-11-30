@@ -20,6 +20,7 @@ import dev.vexsoft.core.api.service.placeholder.PlaceholderService;
 import dev.vexsoft.core.api.service.player.PlayerService;
 import dev.vexsoft.core.api.service.registry.ServiceOwner;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.api.service.reward.RewardService;
 import dev.vexsoft.core.common.currency.service.CurrencyPlayerData;
 import dev.vexsoft.core.common.currency.service.CurrencyRegistryCoordinatorService;
 import dev.vexsoft.core.common.currency.service.VexCurrencyContainer;
@@ -29,6 +30,7 @@ import dev.vexsoft.core.currency.Currency;
 import dev.vexsoft.core.currency.CurrencyContainer;
 import dev.vexsoft.core.currency.CurrencyDefinition;
 import dev.vexsoft.core.currency.CurrencyKey;
+import dev.vexsoft.core.execution.PlayerExecutionContext;
 import dev.vexsoft.core.number.WholeAmount;
 import dev.vexsoft.core.number.WholeAmountFormatter;
 import dev.vexsoft.core.paper.command.VexCommandSource;
@@ -63,6 +65,7 @@ public final class VexCoreCurrencyCommandTest {
     private final Map<String, Player> online = new HashMap<>();
     private final Map<CommandSender, List<Component>> output = new HashMap<>();
     private final List<String> errors = new ArrayList<>();
+    private final Map<UUID, List<WholeAmount>> receipts = new HashMap<>();
     private Server previousServer;
     private Field serverField;
     private Currency currency;
@@ -116,6 +119,11 @@ public final class VexCoreCurrencyCommandTest {
                     + (language.equals(LanguageKey.DE_DE) ? "Tumblebud-Essenz" : "Tumblebud Essence"),
                     NamedTextColor.LIGHT_PURPLE);
             }));
+        dependencies.put(RewardService.class, proxy(RewardService.class, (object, method, args) -> {
+            var recipient = ((PlayerExecutionContext) args[2]).player().getUniqueId();
+            receipts.computeIfAbsent(recipient, ignored -> new ArrayList<>()).add((WholeAmount) args[1]);
+            return null;
+        }));
         commands = new VexCoreCurrencyCommand(services);
     }
 
@@ -146,6 +154,7 @@ public final class VexCoreCurrencyCommandTest {
         assertEquals(1, commands.givePlayer(source(alex), currency.getKey().value(), "15aa", "Sam"));
         assertEquals(WholeAmount.ZERO, balance(alex));
         assertEquals(WholeAmountFormatter.parse("15aa"), balance(sam));
+        assertEquals(Map.of(sam.getUniqueId(), List.of(WholeAmountFormatter.parse("15aa"))), receipts);
         assertTrue(plain(output.get(alex).getFirst()).contains("15aa Tumblebud-Essenz"));
         assertTrue(plain(output.get(sam).getFirst()).contains("received 15aa Tumblebud Essence"));
         assertEquals(1, commands.balancePlayer(source(alex), currency.getKey().value(), "Sam"));
@@ -192,6 +201,7 @@ public final class VexCoreCurrencyCommandTest {
         commands.give(source(alex), currency.getKey().value(), "5m");
         assertEquals(WholeAmount.ZERO, balance(alex));
         assertEquals(List.of("commands.vexcore.currency.maximum-exceeded"), errors);
+        assertTrue(receipts.isEmpty());
         assertTrue(output.get(alex).isEmpty());
     }
 

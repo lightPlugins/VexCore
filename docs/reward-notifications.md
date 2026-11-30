@@ -19,6 +19,10 @@ Alternate destinations call `RewardService.notifyDelivered(prepared, context)` *
 once, instead of `grantPrepared`. VexIsles uses this for direct pet-storage routing. Never call both for the same grant.
 Rare-drop announcements remain independent: `announce: false` does not hide the personal feed.
 
+Code that credits a currency directly can call `RewardService.notifyCurrencyDelivered` after a successful deposit,
+inside the same transaction. Configured `currencies` rewards already publish the receipt from `grantPrepared`.
+Both paths use the currency's localized name and its registered `CurrencyDefinition.Builder.rewardIcon`.
+
 `RewardToastService` lives in Core's scope, so plugins share one feed. Its API accepts frozen `RewardCard` values on the
 viewer entity thread. It clears cards when connection, world or profile contexts change and has no repeating task while
 idle. The screen coordinator coalesces packets; rendering between updates runs entirely on the client.

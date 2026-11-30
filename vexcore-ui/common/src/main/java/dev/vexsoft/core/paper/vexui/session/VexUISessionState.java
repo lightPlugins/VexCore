@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.entity.Player;
@@ -384,7 +385,7 @@ public final class VexUISessionState implements VexUISession {
             sound = clickSound.get();
         }
         if (sound.enabled()) {
-            player.playSound(sound.asSound());
+            player.playSound(sound.asSound(), Sound.Emitter.self());
         }
     }
 

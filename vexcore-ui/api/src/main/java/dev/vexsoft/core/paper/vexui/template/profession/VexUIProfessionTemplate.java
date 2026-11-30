@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.TextColor;
@@ -304,7 +305,7 @@ public final class VexUIProfessionTemplate {
                     claims.run(viewer, () -> provider.claim(job.id(), selected.level()), (active, collected) -> {
                         if (Boolean.TRUE.equals(collected)) {
                             selected.collected();
-                            active.player().playSound(VexUIClickSound.collect().asSound());
+                            active.player().playSound(VexUIClickSound.collect().asSound(), Sound.Emitter.self());
                         } else {
                             selected.failed();
                         }

@@ -21,6 +21,9 @@ public final class MobDamageEvent extends Event implements Cancellable {
     /** Pre-reset melee charge; non-melee and programmatic hits use one. */
     @Getter
     private final double attackCharge;
+    /** Whether this hit came directly from a player melee attack. */
+    @Getter
+    private final boolean playerMelee;
     @Getter
     private double damage;
     @Getter(onMethod_ = @Override)
@@ -29,7 +32,7 @@ public final class MobDamageEvent extends Event implements Cancellable {
 
     /** Creates an event with the resolved causing entity, or null for environmental damage. */
     public MobDamageEvent(final MobSnapshot mob, final Entity attacker, final double damage) {
-        this(mob, attacker, damage, 1.0D);
+        this(mob, attacker, damage, 1.0D, false);
     }
 
     /** Creates an event with melee charge captured before the native attack reset. */
@@ -39,6 +42,17 @@ public final class MobDamageEvent extends Event implements Cancellable {
         final double damage,
         final double attackCharge
     ) {
+        this(mob, attacker, damage, attackCharge, true);
+    }
+
+    /** Creates an event retaining both the source kind and any sampled charge. */
+    public MobDamageEvent(
+        final MobSnapshot mob,
+        final Entity attacker,
+        final double damage,
+        final double attackCharge,
+        final boolean playerMelee
+    ) {
         this.mob = Objects.requireNonNull(mob, "mob");
         this.attacker = attacker;
 
@@ -47,6 +61,7 @@ public final class MobDamageEvent extends Event implements Cancellable {
         }
 
         this.attackCharge = attackCharge;
+        this.playerMelee = playerMelee;
         setDamage(damage);
     }
 

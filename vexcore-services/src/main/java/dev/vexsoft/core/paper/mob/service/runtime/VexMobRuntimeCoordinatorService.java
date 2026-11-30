@@ -16,6 +16,7 @@ import dev.vexsoft.core.paper.mob.MobScope;
 import dev.vexsoft.core.paper.mob.MobSnapshot;
 import dev.vexsoft.core.paper.mob.MobSpawnRequest;
 import dev.vexsoft.core.paper.mob.event.MobDamageEvent;
+import dev.vexsoft.core.paper.mob.event.MobDamagedEvent;
 import dev.vexsoft.core.paper.mob.event.MobRemovedEvent;
 import dev.vexsoft.core.paper.mob.goal.FollowOwnerGoalDefinition;
 import dev.vexsoft.core.paper.mob.goal.LookAtPlayerGoalDefinition;
@@ -72,6 +73,8 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -126,8 +129,11 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(definition, "definition");
         MobSpawnRequest checkedRequest = Objects.requireNonNull(request, "request");
-        Entity spawned =
-            checkedRequest.location().getWorld().spawnEntity(checkedRequest.location(), definition.entityType());
+        Location location = checkedRequest.location();
+        Entity spawned = definition.visibleByDefault()
+            ? location.getWorld().spawnEntity(location, definition.entityType())
+            : location.getWorld().spawnEntity(location, definition.entityType(), SpawnReason.CUSTOM,
+                entity -> entity.setVisibleByDefault(false));
 
         if (!(spawned instanceof Mob mob)) {
             spawned.remove();
@@ -459,16 +465,17 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
 
         double charge = 1.0D;
         AttackCharge sample = runtime.attackCharge;
-
-        if (sample != null && sample.tick() == tick
-            && event instanceof EntityDamageByEntityEvent attack && attack.getDamager() instanceof Player player
-            && sample.player().equals(player.getUniqueId())) {
+        Player meleeAttacker = event instanceof EntityDamageByEntityEvent attack && attack.getDamager() instanceof Player player
+            && (event.getCause() == DamageCause.ENTITY_ATTACK || event.getCause() == DamageCause.ENTITY_SWEEP_ATTACK)
+            ? player : null;
+        if (meleeAttacker != null && sample != null && sample.tick() == tick
+            && sample.player().equals(meleeAttacker.getUniqueId())) {
             charge = sample.value();
             runtime.attackCharge = null;
         }
 
         Entity attacker = event.getDamageSource().getCausingEntity();
-        MobDamageResult result = damage(runtime, event.getFinalDamage(), attacker, charge);
+        MobDamageResult result = damage(runtime, event.getFinalDamage(), attacker, charge, meleeAttacker != null);
 
         if (entityHit && cooldownTicks > 0 && result.applied()) {
             runtime.nextAcceptedHitTick = (long) tick + cooldownTicks;
@@ -812,9 +819,9 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
             glows.setGlow(viewer, runtime.entity, runtime.glow);
         }
 
-        Optional<MobHologramDefinition> hologram = runtime.definition.hologram();
+        var hologram = runtime.definition.hologram().orElse(null);
 
-        if (hologram.isEmpty()) {
+        if (hologram == null) {
             clearHologram(runtime, viewer);
 
             return;
@@ -827,46 +834,52 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
             existing = null;
         }
 
+        var state = snapshot(runtime);
+        Component text = hologram.renderer().render(viewer, state);
+        float scale = hologram.scale(state);
+        float offset = hologramOffset(runtime, hologram);
         if (existing == null) {
             Location hologramLocation = MobHologramAttachment.uprightLocation(runtime.entity.getLocation());
 
-            Component text = hologram.get().renderer().render(viewer, snapshot(runtime));
             FakeTextDisplayRequest.FakeTextDisplayRequestBuilder requestBuilder =
                 FakeTextDisplayRequest.builder(
                         hologramLocation,
                         text
                     )
-                    .billboard(hologram.get().billboard())
-                    .backgroundColor(hologram.get().backgroundColor())
-                    .defaultBackground(hologram.get().defaultBackground())
-                    .shadowed(hologram.get().shadowed())
-                    .seeThrough(hologram.get().seeThrough())
-                    .lineWidth(hologram.get().lineWidth())
+                    .billboard(hologram.billboard())
+                    .backgroundColor(hologram.backgroundColor())
+                    .defaultBackground(hologram.defaultBackground())
+                    .shadowed(hologram.shadowed())
+                    .seeThrough(hologram.seeThrough())
+                    .lineWidth(hologram.lineWidth())
                     // Include the height in the initial metadata bundle, not a later offset packet.
-                    .transformation(DisplayTransformation.scale(hologram.get().scale()).toBuilder()
-                        .translationY(hologramOffset(runtime, hologram.get())).build())
+                    .transformation(hologramTransformation(scale, offset))
                     .lifecycle(Set.<DisplayLifecycle>of());
 
-            hologram.get().brightness().ifPresent(requestBuilder::brightness);
+            hologram.brightness().ifPresent(requestBuilder::brightness);
             FakeTextDisplayRequest request = requestBuilder.build();
             FakeDisplayHandle created = textDisplays.spawn(viewer, request);
 
-            runtime.holograms.put(viewer.getUniqueId(), new HologramSession(created, epoch, text));
-            MobHologramAttachment.attach(
-                viewer,
-                runtime.entity,
-                created,
-                hologramOffset(runtime, hologram.get()),
-                passengers,
-                textDisplays
-            );
-        } else {
-            Component text = hologram.get().renderer().render(viewer, snapshot(runtime));
-            if (!text.equals(existing.text)) {
-                textDisplays.update(existing.handle, FakeTextDisplayUpdate.text(text));
-                runtime.holograms.put(viewer.getUniqueId(), new HologramSession(existing.handle, epoch, text));
-            }
+            runtime.holograms.put(viewer.getUniqueId(), new HologramSession(created, epoch, text, scale, offset));
+            MobHologramAttachment.attach(viewer, runtime.entity, created, offset, passengers, textDisplays);
+            return;
         }
+
+        boolean transformationChanged = existing.scale != scale || existing.offset != offset;
+        boolean textChanged = !text.equals(existing.text);
+        if (!transformationChanged && !textChanged) {
+            return;
+        }
+        var update = FakeTextDisplayUpdate.builder();
+        if (textChanged) {
+            update.text(text);
+        }
+        if (transformationChanged) {
+            update.transformation(hologramTransformation(scale, offset));
+        }
+        // Updating display metadata keeps the existing passenger attachment intact.
+        textDisplays.update(existing.handle, update.build());
+        runtime.holograms.put(viewer.getUniqueId(), new HologramSession(existing.handle, epoch, text, scale, offset));
     }
 
     private void clearPresentation(final RuntimeMob runtime, final Player viewer) {
@@ -911,15 +924,20 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
             : hologram.offsetY();
     }
 
+    private static DisplayTransformation hologramTransformation(final float scale, final float offset) {
+        return DisplayTransformation.scale(scale).toBuilder().translationY(offset).build();
+    }
+
     private MobDamageResult damage(final RuntimeMob runtime, final double amount, final Entity attacker) {
-        return damage(runtime, amount, attacker, 1.0D);
+        return damage(runtime, amount, attacker, 1.0D, false);
     }
 
     private MobDamageResult damage(
         final RuntimeMob runtime,
         final double amount,
         final Entity attacker,
-        final double attackCharge
+        final double attackCharge,
+        final boolean playerMelee
     ) {
         double previous = runtime.health;
 
@@ -927,16 +945,21 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
             return MobDamageResult.rejected(previous);
         }
 
-        MobDamageEvent event = new MobDamageEvent(snapshot(runtime), attacker, amount, attackCharge);
+        MobDamageEvent event = new MobDamageEvent(snapshot(runtime), attacker, amount, attackCharge, playerMelee);
 
         Bukkit.getPluginManager().callEvent(event);
 
-        if (event.isCancelled() || event.getDamage() == 0.0D || runtime.removing) {
+        double hitDamage = event.getDamage();
+        if (event.isCancelled() || hitDamage == 0.0D || runtime.removing) {
             return MobDamageResult.rejected(runtime.health);
         }
 
-        runtime.health = Math.max(0.0D, runtime.health - event.getDamage());
+        double beforeHit = runtime.health;
+        runtime.health = Math.max(0.0D, beforeHit - hitDamage);
         boolean killed = runtime.health == 0.0D;
+        var result = new MobDamageResult(true, killed, beforeHit, runtime.health);
+        var damaged = new MobDamagedEvent(event.getMob(), attacker, result, runtime.entity.getWidth(),
+            runtime.entity.getHeight(), hitDamage);
 
         if (killed) {
             runtime.deathAttacker = attacker;
@@ -951,7 +974,10 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
             refreshPresentation(runtime);
         }
 
-        return new MobDamageResult(true, killed, previous, runtime.health);
+        if (damaged.getDamage() > 0.0D) {
+            Bukkit.getPluginManager().callEvent(damaged);
+        }
+        return result;
     }
 
     private void removeRuntime(final RuntimeMob runtime, final MobRemovalReason reason) {
@@ -1090,7 +1116,7 @@ public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordina
         }
     }
 
-    private record HologramSession(FakeDisplayHandle handle, long epoch, Component text) {
+    private record HologramSession(FakeDisplayHandle handle, long epoch, Component text, float scale, float offset) {
 
     }
 

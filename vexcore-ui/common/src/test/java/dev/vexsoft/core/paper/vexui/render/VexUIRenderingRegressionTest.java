@@ -48,6 +48,29 @@ public final class VexUIRenderingRegressionTest {
     }
 
     @Test
+    void compactLabelsUseTheSameGlyphsAndClipUsingTheirOwnPixelWidths() throws Exception {
+        var metrics = new VexUIMetrics();
+        var engine = new VexUITextEngine(metrics);
+        var label = Component.text("Nexus-Brustplatte");
+        assertEquals(93, engine.width(label));
+        assertEquals(63, engine.width(label, true));
+        var complete = engine.fitMeasured(label, 65, 3, true);
+        assertEquals(63, complete.width());
+        assertEquals(Key.key("vexcore:vexui/text/compact/y_3"), complete.component().font());
+        var clipped = engine.fitMeasured(label, 61, 3, true);
+        assertEquals(clipped.width(), engine.width(clipped.component(), true));
+        var last = (TextComponent) clipped.component().children().getLast();
+        assertEquals("...", last.content());
+        var accent = Component.text("Rüstung ✦").decorate(TextDecoration.BOLD);
+        var content = new VexUIColumn(0, new VexUISpacer(VexUISize.fixed(65, 3)),
+            new VexUIText(VexUISize.fixed(65, 9), label, true, true),
+            new VexUIText(VexUISize.fixed(65, 9), accent, true, true));
+        var frame = new VexUIFrame(Component.empty(), Component.empty(), 100, content, Map.of());
+        // The preview reads the client's bitmap advances and rejects lines that do not end at the frame edge.
+        new VexUIPackPreview().render(new VexUIRenderer(metrics).render(frame, ignored -> null));
+    }
+
+    @Test
     void underlineFollowsShiftedTextBelowTheGlyphsAtEveryVerticalOffset() throws Exception {
         var metrics = new VexUIMetrics();
         int color = 0xBEA3D1;
@@ -64,7 +87,7 @@ public final class VexUIRenderingRegressionTest {
             }
             assertEquals(0, image.getRGB(width, offset + 10));
         }
-        var decorated = new VexUITextEngine(metrics).decorations(label, null);
+        var decorated = new VexUITextEngine(metrics).decorations(label, null, false);
         assertEquals(1, decorated.spans().size(), "One colored run should paint one line, not one tile per letter");
         assertEquals(width, decorated.spans().getFirst().width());
     }
@@ -113,6 +136,9 @@ public final class VexUIRenderingRegressionTest {
                 assertEquals(point, metrics.character(point));
                 assertEquals(advance, metrics.advance(point, false));
                 assertEquals(advance + 1, metrics.advance(point, true));
+                int compact = Integer.parseInt(properties.getProperty("compact." + point));
+                assertEquals(compact, metrics.advance(point, false, true));
+                assertEquals(compact + 1, metrics.advance(point, true, true));
             } else if (key.startsWith("icon.") && !key.endsWith(".advance")) {
                 int separator = key.lastIndexOf('.');
                 Key sprite = Key.key(key.substring(5, separator));

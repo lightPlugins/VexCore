@@ -11,9 +11,11 @@ import dev.vexsoft.core.api.service.placeholder.PlaceholderService;
 import dev.vexsoft.core.api.service.player.PlayerService;
 import dev.vexsoft.core.api.service.registry.Dependencies;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.api.service.reward.RewardService;
 import dev.vexsoft.core.currency.Currency;
 import dev.vexsoft.core.currency.CurrencyContainer;
 import dev.vexsoft.core.currency.CurrencyTransaction;
+import dev.vexsoft.core.execution.PlayerExecutionContext;
 import dev.vexsoft.core.number.WholeAmount;
 import dev.vexsoft.core.number.WholeAmountFormatter;
 import dev.vexsoft.core.paper.command.Argument;
@@ -33,7 +35,8 @@ import org.bukkit.entity.Player;
 /** Generic administration and balance inspection for every registered virtual currency. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
 @Dependencies({CurrencyRegistry.class, CurrencyLocalizationService.class, PlayerService.class,
-    SendMessageService.class, LocalizationService.class, PlaceholderService.class, ScheduleService.class})
+    SendMessageService.class, LocalizationService.class, PlaceholderService.class, ScheduleService.class,
+    RewardService.class})
 public final class VexCoreCurrencyCommand {
 
     private static final String TEXT = "commands.vexcore.currency.";
@@ -44,6 +47,7 @@ public final class VexCoreCurrencyCommand {
     private final LocalizationService texts;
     private final PlaceholderService placeholders;
     private final ScheduleService schedules;
+    private final RewardService rewards;
     private final VexServiceRegistry services;
 
     public VexCoreCurrencyCommand(final VexServiceRegistry services) {
@@ -55,6 +59,7 @@ public final class VexCoreCurrencyCommand {
         texts = services.require(LocalizationService.class);
         placeholders = services.require(PlaceholderService.class);
         schedules = services.require(ScheduleService.class);
+        rewards = services.require(RewardService.class);
     }
 
     /** Credits the executing player's virtual balance with an exact or compact amount. */
@@ -123,8 +128,7 @@ public final class VexCoreCurrencyCommand {
             }
             if (currency.getDefinition().isSharedProfile()) {
                 services.require(ProfileSessionService.class).transact(player, () ->
-                    ProfileMutation.of(
-                        player.getContainer(CurrencyContainer.class).deposit(currency, amount)))
+                    ProfileMutation.of(credit(player, currency, amount)))
                     .whenComplete((result, failure) -> schedules.runFor(target, () -> {
                         if (failure != null) {
                             sendUnavailable(source, target.getName());
@@ -134,10 +138,17 @@ public final class VexCoreCurrencyCommand {
                     }));
                 return;
             }
-            CurrencyTransaction result = player.getContainer(CurrencyContainer.class).deposit(currency, amount);
-            reportGive(source, currency, amount, target, result);
+            reportGive(source, currency, amount, target, credit(player, currency, amount));
         }, () -> sendUnavailable(source, target.getName()));
         return 1;
+    }
+
+    private CurrencyTransaction credit(final VexPlayer player, final Currency currency, final WholeAmount amount) {
+        var transaction = player.getContainer(CurrencyContainer.class).deposit(currency, amount);
+        if (transaction.successful()) {
+            rewards.notifyCurrencyDelivered(currency.getKey(), amount, new PlayerExecutionContext(player, Map.of()));
+        }
+        return transaction;
     }
 
     private void reportGive(final VexCommandSource source, final Currency currency, final WholeAmount amount,

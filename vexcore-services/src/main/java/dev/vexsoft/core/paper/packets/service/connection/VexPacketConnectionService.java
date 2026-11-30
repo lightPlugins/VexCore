@@ -97,6 +97,7 @@ public final class VexPacketConnectionService implements PacketConnectionService
     @Override
     public void uninject(final Player player) {
         transport.clearInventorySynchronization(player.getUniqueId());
+        transport.setWorldEffectsIsolated(player, false);
         sessions.remove(player.getUniqueId());
         pending.remove(player.getUniqueId());
         virtualPassengers.removeViewer(player.getUniqueId());
@@ -106,7 +107,11 @@ public final class VexPacketConnectionService implements PacketConnectionService
 
     @Override
     public Object write(final UUID viewerId, final Object packet) {
-        Object visible = transport.filterInventorySynchronization(viewerId, packet);
+        Object visible = transport.filterWorldEffects(viewerId, packet);
+        if (visible == null) {
+            return null;
+        }
+        visible = transport.filterInventorySynchronization(viewerId, visible);
         if (visible != null && actionBars.isSuppressed(viewerId)) {
             visible = transport.suppressActionBar(visible);
         }

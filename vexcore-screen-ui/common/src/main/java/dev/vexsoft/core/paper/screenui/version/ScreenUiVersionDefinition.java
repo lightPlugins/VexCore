@@ -46,6 +46,11 @@ public interface ScreenUiVersionDefinition extends VexService {
         return textFont(anchor, y, animated, scale == 0.5);
     }
 
+    /** Resolves a contributed bitmap font for a static anchored text block. */
+    default Key contributedTextFont(Key asset, ScreenAnchor anchor, int y, double scale) {
+        throw new UnsupportedOperationException("Contributed text fonts unavailable");
+    }
+
     /** Resolves a texture font for the screen anchor and vertical offset, rejecting unsupported display options. */
     default Key textureFont(UiTexture texture, ScreenAnchor anchor, int y, boolean animated, double scale) {
         if (scale != 1.0 && scale != 0.5) {

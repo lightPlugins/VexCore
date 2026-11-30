@@ -4,6 +4,7 @@ import dev.vexsoft.core.paper.packets.display.DisplayBillboard;
 import dev.vexsoft.core.paper.packets.display.DisplayBrightness;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.ToDoubleFunction;
 
 /** Immutable viewer-specific hologram placement and text-display settings for a mob definition. */
 public final class MobHologramDefinition {
@@ -13,6 +14,7 @@ public final class MobHologramDefinition {
     private final MobHologramRenderer renderer;
     private final DisplayBillboard billboard;
     private final float scale;
+    private final ToDoubleFunction<MobSnapshot> scaleResolver;
     private final int backgroundColor;
     private final boolean defaultBackground;
     private final boolean shadowed;
@@ -26,6 +28,7 @@ public final class MobHologramDefinition {
         renderer = builder.renderer;
         billboard = builder.billboard;
         scale = builder.scale;
+        scaleResolver = builder.scaleResolver;
         backgroundColor = builder.backgroundColor;
         defaultBackground = builder.defaultBackground;
         shadowed = builder.shadowed;
@@ -73,9 +76,14 @@ public final class MobHologramDefinition {
         return billboard;
     }
 
-    /** Returns the uniform text display scale. */
+    /** Returns the configured base text display scale. */
     public float scale() {
         return scale;
+    }
+
+    /** Resolves the uniform text display scale for the current mob, falling back to the base scale. */
+    public float scale(final MobSnapshot mob) {
+        return scaleResolver == null ? scale : validScale((float) scaleResolver.applyAsDouble(mob));
     }
 
     /** Returns the text display ARGB background color. */
@@ -108,6 +116,13 @@ public final class MobHologramDefinition {
         return lineWidth;
     }
 
+    private static float validScale(final float scale) {
+        if (!Float.isFinite(scale) || scale <= 0.0F) {
+            throw new IllegalArgumentException("scale must be finite and positive");
+        }
+        return scale;
+    }
+
     /** Builder for styled viewer-specific mob holograms. */
     public static final class Builder {
 
@@ -116,6 +131,7 @@ public final class MobHologramDefinition {
         private final MobHologramRenderer renderer;
         private DisplayBillboard billboard = DisplayBillboard.CENTER;
         private float scale = 1.0F;
+        private ToDoubleFunction<MobSnapshot> scaleResolver;
         private int backgroundColor;
         private boolean defaultBackground;
         private boolean shadowed;
@@ -142,12 +158,13 @@ public final class MobHologramDefinition {
 
         /** Sets the uniform text display scale. */
         public Builder scale(final float value) {
-            if (!Float.isFinite(value) || value <= 0.0F) {
-                throw new IllegalArgumentException("scale must be finite and positive");
-            }
+            scale = validScale(value);
+            return this;
+        }
 
-            scale = value;
-
+        /** Resolves the scale from current mob state when its display is spawned or refreshed. */
+        public Builder scaleResolver(final ToDoubleFunction<MobSnapshot> resolver) {
+            scaleResolver = Objects.requireNonNull(resolver, "resolver");
             return this;
         }
 

@@ -29,6 +29,7 @@ public final class MobDefinition {
     private final boolean silent;
     private final boolean gravity;
     private final boolean collidable;
+    private final boolean visibleByDefault;
     private final DisplayGlowColor glow;
     private final MobHologramDefinition hologram;
     private final MobInitializer initializer;
@@ -63,6 +64,7 @@ public final class MobDefinition {
         silent = builder.silent;
         gravity = builder.gravity;
         collidable = builder.collidable;
+        visibleByDefault = builder.visibleByDefault;
         glow = builder.glow;
         hologram = builder.hologram;
         initializer = builder.initializer;
@@ -92,7 +94,8 @@ public final class MobDefinition {
             .baby(baby)
             .silent(silent)
             .gravity(gravity)
-            .collidable(collidable);
+            .collidable(collidable)
+            .visibleByDefault(visibleByDefault);
 
         glow().ifPresent(copy::glow);
         hologram().ifPresent(copy::hologram);
@@ -180,6 +183,11 @@ public final class MobDefinition {
         return collidable;
     }
 
+    /** Returns whether the carrier starts visible before its audience is applied. */
+    public boolean visibleByDefault() {
+        return visibleByDefault;
+    }
+
     /** Returns the default viewer-specific glow color. */
     public Optional<DisplayGlowColor> glow() {
         return Optional.ofNullable(glow);
@@ -234,6 +242,7 @@ public final class MobDefinition {
         private boolean silent = true;
         private boolean gravity;
         private boolean collidable;
+        private boolean visibleByDefault = true;
         private DisplayGlowColor glow;
         private MobHologramDefinition hologram;
         private MobInitializer initializer;
@@ -329,6 +338,12 @@ public final class MobDefinition {
         public Builder collidable(final boolean value) {
             collidable = value;
 
+            return this;
+        }
+
+        /** Allows a carrier to start hidden until its explicit audience is applied. */
+        public Builder visibleByDefault(final boolean value) {
+            visibleByDefault = value;
             return this;
         }
 

@@ -11,8 +11,10 @@ import dev.vexsoft.core.paper.mob.goal.RandomMovementGoalDefinition;
 import dev.vexsoft.core.paper.packets.display.DisplayBillboard;
 import dev.vexsoft.core.paper.packets.display.DisplayBrightness;
 import java.lang.reflect.Proxy;
+import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
@@ -146,5 +148,16 @@ class MobFoundationTest {
         assertTrue(hologram.seeThrough());
         assertEquals(brightness, hologram.brightness().orElseThrow());
         assertEquals(240, hologram.lineWidth());
+    }
+
+    @Test
+    void mobHologramScaleCanFollowTheCurrentMobState() {
+        var id = UUID.randomUUID();
+        var snapshot = new MobSnapshot(new MobHandle(id, MobKey.of("test", "mob")), id, MobScope.global(),
+            new Location(null, 0, 0, 0), 10, 10, 1.5, 0, 0, Optional.empty());
+        var builder = MobHologramDefinition.builder(0, true, (viewer, mob) -> Component.empty()).scale(0.8F);
+        assertEquals(0.8F, builder.build().scale(snapshot));
+        assertEquals(1.5F, builder.scaleResolver(MobSnapshot::scale).build().scale(snapshot));
+        assertThrows(IllegalArgumentException.class, () -> builder.scaleResolver(mob -> 0).build().scale(snapshot));
     }
 }

@@ -96,6 +96,8 @@ public final class VexCurrencyLocalizationService implements CurrencyLocalizatio
     ) {
         LocalizedMessage message = localizations.resolve(currency.getKey().namespace(),
             Objects.requireNonNull(language, "language"), key, replacements);
-        return message.getLines().getFirst();
+        Component line = message.getLines().getFirst();
+        var color = currency.getDefinition().getTextColor();
+        return color == null ? line : line.colorIfAbsent(color);
     }
 }

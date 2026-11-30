@@ -9,6 +9,8 @@ import dev.vexsoft.core.api.service.currency.CurrencyLocalizationService;
 import dev.vexsoft.core.api.service.currency.CurrencyRegistry;
 import dev.vexsoft.core.api.service.expression.ExpressionService;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.common.execution.service.ExecutionComponentCoordinatorService;
+import dev.vexsoft.core.common.reward.service.VexRewardService;
 import dev.vexsoft.core.currency.Currency;
 import dev.vexsoft.core.currency.CurrencyDefinition;
 import dev.vexsoft.core.currency.CurrencyKey;
@@ -16,9 +18,13 @@ import dev.vexsoft.core.execution.PlayerExecutionContext;
 import dev.vexsoft.core.expression.ConstantExpression;
 import dev.vexsoft.core.number.WholeAmount;
 import dev.vexsoft.core.reward.QuantifiedReward;
+import dev.vexsoft.core.reward.notification.RewardNotification;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
@@ -33,6 +39,7 @@ final class CurrencyRewardRangeTest {
         var compiled = reward.compile(Map.of("test:coins", Map.of("min", 100, "max", 350)));
         var prepared = (QuantifiedReward) compiled.prepare(context);
         var amount = prepared.quantities(context).get("test:coins");
+        assertEquals("minecraft:gold_nugget", prepared.notifications(context).getFirst().icon());
         assertTrue(amount.compareTo(WholeAmount.of(100)) >= 0);
         assertTrue(amount.compareTo(WholeAmount.of(350)) <= 0);
         for (int index = 0; index < 100; index++) {
@@ -48,6 +55,38 @@ final class CurrencyRewardRangeTest {
     }
 
     @Test
+    void directCurrencyReceiptUsesTheRegisteredIconAndWaitsForDurableCommit() {
+        var key = CurrencyKey.of("test", "coins");
+        var definition = CurrencyDefinition.builder(key).rewardIcon("isles:crystalcore/rubellite_shard").build();
+        var action = reward(definition);
+        var components = (ExecutionComponentCoordinatorService) Proxy.newProxyInstance(
+            ExecutionComponentCoordinatorService.class.getClassLoader(),
+            new Class<?>[] {ExecutionComponentCoordinatorService.class},
+            (proxy, method, args) -> Optional.of(action));
+        var registry = (VexServiceRegistry) Proxy.newProxyInstance(VexServiceRegistry.class.getClassLoader(),
+            new Class<?>[] {VexServiceRegistry.class}, (proxy, method, args) -> components);
+        var rewards = new VexRewardService(registry);
+        var player = new VexPlayer(UUID.randomUUID(), "Test");
+        var context = new PlayerExecutionContext(player, Map.of());
+        var amount = WholeAmount.parse("123456789012345678901234567890");
+        var rendered = new ArrayList<RewardNotification>();
+        rewards.observeDeliveries((entries, ignored) -> rendered.addAll(entries));
+
+        player.beginDurableEffects();
+        rewards.notifyCurrencyDelivered(key, amount, context);
+        assertTrue(rendered.isEmpty());
+        player.finishDurableEffects(false);
+        assertTrue(rendered.isEmpty());
+
+        player.beginDurableEffects();
+        rewards.notifyCurrencyDelivered(key, amount, context);
+        assertTrue(rendered.isEmpty());
+        player.finishDurableEffects(true);
+        assertEquals(List.of(new RewardNotification("currency:test:coins", Component.text("Coins"),
+            definition.getRewardIcon(), new BigDecimal(amount.toBigInteger()))), rendered);
+    }
+
+    @Test
     void invalidRangesFailAtCompilation() {
         var reward = reward();
         for (Object range : new Object[] {Map.of("min", 0, "max", 3), Map.of("min", 5, "max", 3),
@@ -57,16 +96,19 @@ final class CurrencyRewardRangeTest {
     }
 
     private static CurrencyReward reward() {
-        var key = CurrencyKey.of("test", "coins");
+        return reward(CurrencyDefinition.builder(CurrencyKey.of("test", "coins")).build());
+    }
+
+    private static CurrencyReward reward(final CurrencyDefinition definition) {
         var currency = new Currency() {
             @Override
             public CurrencyKey getKey() {
-                return key;
+                return definition.getKey();
             }
 
             @Override
             public CurrencyDefinition getDefinition() {
-                return CurrencyDefinition.builder(key).build();
+                return definition;
             }
 
             @Override

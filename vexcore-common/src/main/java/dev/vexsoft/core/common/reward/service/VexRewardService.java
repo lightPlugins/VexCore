@@ -5,15 +5,18 @@ import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.vexsoft.core.api.configuration.ConfigurationSection;
+import dev.vexsoft.core.api.configuration.MapConfigurationSection;
 import dev.vexsoft.core.api.player.TransactionalPlayerData;
 import dev.vexsoft.core.api.service.registry.Dependencies;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
 import dev.vexsoft.core.api.service.reward.RewardService;
 import dev.vexsoft.core.common.execution.service.ExecutionComponentCoordinatorService;
 import dev.vexsoft.core.common.execution.service.ExecutionComponentKind;
+import dev.vexsoft.core.currency.CurrencyKey;
 import dev.vexsoft.core.execution.ExecutionDescription;
 import dev.vexsoft.core.execution.PlayerExecutionContext;
 import dev.vexsoft.core.execution.TypedExecutionDescription;
+import dev.vexsoft.core.number.WholeAmount;
 import dev.vexsoft.core.reward.CompiledReward;
 import dev.vexsoft.core.reward.CompiledRewards;
 import dev.vexsoft.core.reward.PreparedRewards;
@@ -58,6 +61,23 @@ public final class VexRewardService implements RewardService, AutoCloseable {
     public AutoCloseable observeDeliveries(final RewardDeliveryObserver observer) {
         deliveryObservers.add(Objects.requireNonNull(observer, "observer"));
         return () -> deliveryObservers.remove(observer);
+    }
+
+    @Override
+    public void notifyCurrencyDelivered(
+        final CurrencyKey currency, final WholeAmount amount, final PlayerExecutionContext context
+    ) {
+        if (deliveryObservers.isEmpty()) {
+            return;
+        }
+        try {
+            var selection = compile(new MapConfigurationSection(
+                Map.of("currencies", Map.of(currency.toString(), amount))));
+            notifyDelivered(prepareActions(selection, context), context);
+        } catch (RuntimeException failure) {
+            System.getLogger(VexRewardService.class.getName()).log(
+                System.Logger.Level.ERROR, "Cannot prepare currency reward presentation", failure);
+        }
     }
 
     @Override

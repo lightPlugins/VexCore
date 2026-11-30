@@ -3,6 +3,10 @@ package dev.vexsoft.core.paper.packets.service.connection;
 import dev.vexsoft.core.api.service.registry.VexService;
 import java.util.List;
 import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 
 /**
@@ -24,6 +28,18 @@ public interface PacketTransportAdapterService extends VexService {
 
     /** Removes action-bar text while preserving clear packets, ordinary chat and other bundled packets. */
     Object suppressActionBar(Object packet);
+
+    void setWorldEffectsIsolated(Player player, boolean isolated);
+
+    boolean isWorldEffectsIsolated(UUID viewerId);
+
+    Object filterWorldEffects(UUID viewerId, Object packet);
+
+    void spawnPrivateParticle(Player player, Particle particle, Location location);
+
+    /** Sends one positional sound to an explicit viewer, including in isolated worlds. */
+    void playPrivateSound(Player player, Location location, Sound sound, SoundCategory category, float volume,
+                          float pitch);
 
     /** Removes a disconnected viewer's held menu without sending packets. */
     void clearInventorySynchronization(UUID viewerId);

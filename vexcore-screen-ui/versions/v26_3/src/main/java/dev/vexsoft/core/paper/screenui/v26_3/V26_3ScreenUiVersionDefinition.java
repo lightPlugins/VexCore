@@ -50,6 +50,14 @@ public final class V26_3ScreenUiVersionDefinition implements ScreenUiVersionDefi
     }
 
     @Override
+    public Key contributedTextFont(Key asset, ScreenAnchor anchor, int y, double scale) {
+        UiScale.validate(scale);
+        horizontalTransport(y);
+        return Key.key(asset.namespace(), "ui/v26_3/text/" + asset.value() + "/" + Math.round(scale * 100)
+            + "/" + anchor.name().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
     public Key textureFont(UiTexture texture, ScreenAnchor anchor, int y, boolean animated, double scale) {
         if (texture.fontPrefix().value().startsWith("sprite/")) {
             return spriteFont(texture, anchor, y, animated, scale);

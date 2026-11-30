@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.zip.ZipFile;
@@ -62,7 +63,7 @@ public final class VexUIPackGenerator {
         write(root, "pack.mcmeta", "{\"pack\":{\"description\":\"VexUI - muted purple / format 3 / 26.3\","
             + "\"min_format\":[97,1],\"max_format\":[97,1]}}\n");
         StringBuilder metrics = new StringBuilder("format=3\ntext.height=12\ntext.source=minecraft:default\n");
-        List<String> textFonts = text(root, client, unicode, metrics);
+        text(root, client, unicode, metrics);
         List<String> tileProviders = tiles(root, metrics);
         List<String> iconProviders = icons(root, metrics, client);
         // All backgrounds share the first text baseline, preserving painter order across multiline foregrounds.
@@ -76,8 +77,6 @@ public final class VexUIPackGenerator {
             write(root, "assets/vexcore/font/vexui/icons/y_" + offset + ".json",
                 "{\"providers\":[" + String.join(",", iconProviders)
                     .replace("ASCENT", Integer.toString(7 - offset)) + "]}\n");
-            write(root, "assets/vexcore/font/vexui/text/y_" + offset + ".json",
-                textFonts.get(offset));
         }
         List<String> shifts = new ArrayList<>();
         for (int power = 0; power <= 11; power++) {
@@ -113,7 +112,7 @@ public final class VexUIPackGenerator {
                 + "\"ui.upgrade-failed\":{\"sounds\":[{\"name\":\"vexcore:ui/upgrade-failed\",\"stream\":false}]}}\n");
     }
 
-    private static List<String> text(final Path root, final Path client, final Path unicode, final StringBuilder metrics)
+    private static void text(final Path root, final Path client, final Path unicode, final StringBuilder metrics)
         throws IOException {
         var json = new ObjectMapper();
         List<JsonNode> providers = new ArrayList<>();
@@ -121,6 +120,7 @@ public final class VexUIPackGenerator {
         advances.put(32, 4);
         advances.put(160, 4);
         advances.put(0x200C, 0);
+        var compactAdvances = new TreeMap<>(Map.of(32, 3, 160, 3, 0x200C, 0));
         try (var zip = new ZipFile(client.toFile());
              var input = zip.getInputStream(zip.getEntry("assets/minecraft/font/include/default.json"))) {
             for (var provider : json.readTree(input).get("providers")) {
@@ -137,7 +137,9 @@ public final class VexUIPackGenerator {
                 int columns = rows.get(0).asText().codePointCount(0, rows.get(0).asText().length());
                 int cellWidth = atlas.getWidth() / columns;
                 int cellHeight = atlas.getHeight() / rows.size();
-                float scale = provider.path("height").asInt(8) / (float) cellHeight;
+                int height = provider.path("height").asInt(8);
+                float scale = height / (float) cellHeight;
+                float compactScale = compactSize(height) / (float) cellHeight;
                 for (int row = 0; row < rows.size(); row++) {
                     int[] points = rows.get(row).asText().codePoints().toArray();
                     for (int column = 0; column < points.length; column++) {
@@ -153,27 +155,44 @@ public final class VexUIPackGenerator {
                             }
                         }
                         advances.putIfAbsent(points[column], (int) (0.5 + ink * scale) + 1);
+                        compactAdvances.putIfAbsent(points[column], Math.round(ink * compactScale) + 1);
                     }
                 }
             }
         }
         advances.forEach((point, advance) -> metrics.append("text.").append(point).append('=').append(advance).append('\n'));
+        compactAdvances.forEach((point, advance) ->
+            metrics.append("compact.").append(point).append('=').append(advance).append('\n'));
         providers.addAll(VexUIUnicodeFont.generate(root, unicode, advances.keySet(), metrics));
         RewardCardAssets.text(root, client, providers);
-        List<String> fonts = new ArrayList<>();
+        writeTextFonts(root, json, providers, false);
+        writeTextFonts(root, json, providers, true);
+    }
+
+    static int compactSize(final int pixels) {
+        return Math.round(pixels * (5f / 8f));
+    }
+
+    private static void writeTextFonts(final Path root, final ObjectMapper json, final List<JsonNode> providers,
+                                       final boolean compact) throws IOException {
+        int space = compact ? 3 : 4;
+        String directory = compact ? "text/compact" : "text";
         for (int offset = 0; offset < 9; offset++) {
             List<String> shifted = new ArrayList<>();
-            shifted.add("{\"type\":\"space\",\"advances\":{\" \":4,\"\\u00a0\":4,\"\\u200c\":0}}");
+            shifted.add("{\"type\":\"space\",\"advances\":{\" \":" + space + ",\"\\u00a0\":" + space
+                + ",\"\\u200c\":0}}");
             for (var provider : providers) {
                 ObjectNode copy = provider.deepCopy();
-                copy.put("height", provider.path("height").asInt(8));
-                // Retain vanilla glyph shapes and relative baselines; two pixels reserve room for upper accents.
-                copy.put("ascent", provider.get("ascent").asInt() - 2 - offset);
+                int height = provider.path("height").asInt(8);
+                int ascent = provider.get("ascent").asInt();
+                copy.put("height", compact ? compactSize(height) : height);
+                // Keep an accented glyph above the same baseline as the ASCII lettering at either size.
+                copy.put("ascent", (compact ? compactSize(ascent) + 1 : ascent - 2) - offset);
                 shifted.add(json.writeValueAsString(copy));
             }
-            fonts.add("{\"providers\":[" + String.join(",", shifted) + "]}\n");
+            write(root, "assets/vexcore/font/vexui/" + directory + "/y_" + offset + ".json",
+                "{\"providers\":[" + String.join(",", shifted) + "]}\n");
         }
-        return fonts;
     }
 
     private static List<String> tiles(final Path root, final StringBuilder metrics) throws IOException {

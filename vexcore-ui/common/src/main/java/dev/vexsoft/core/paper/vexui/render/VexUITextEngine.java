@@ -24,6 +24,8 @@ public final class VexUITextEngine {
     private static final int CACHE_LIMIT = 512;
     private static final Key[] FONTS = IntStream.range(0, 9)
         .mapToObj(offset -> Key.key("vexcore:vexui/text/y_" + offset)).toArray(Key[]::new);
+    private static final Key[] COMPACT_FONTS = IntStream.range(0, 9)
+        .mapToObj(offset -> Key.key("vexcore:vexui/text/compact/y_" + offset)).toArray(Key[]::new);
 
     private final VexUIMetrics metrics;
     // Engines belong to one render/wrap operation; no viewer text survives in a shared cache.
@@ -31,7 +33,11 @@ public final class VexUITextEngine {
     private final Map<Component, List<Letter>> multiline = new IdentityHashMap<>();
 
     public int width(final Component text) {
-        return letters(text).stream().mapToInt(letter -> advance(letter)).sum();
+        return width(text, false);
+    }
+
+    public int width(final Component text, final boolean compact) {
+        return letters(text).stream().mapToInt(letter -> advance(letter, compact)).sum();
     }
 
     public Component fit(final Component text, final int maxWidth, final int offset) {
@@ -39,13 +45,13 @@ public final class VexUITextEngine {
     }
 
     /** Separates native decorations whose baseline does not follow our vertically shifted bitmap glyphs. */
-    DecoratedText decorations(final Component component, final ShadowColor textShadow) {
+    DecoratedText decorations(final Component component, final ShadowColor textShadow, final boolean compact) {
         var spans = new ArrayList<Decoration>();
         var clean = new ArrayList<Letter>();
         int x = 0;
         for (var letter : letters(component)) {
             var style = letter.style();
-            int width = advance(letter);
+            int width = advance(letter, compact);
             boolean underline = style.decoration(TextDecoration.UNDERLINED) == TextDecoration.State.TRUE;
             boolean strike = style.decoration(TextDecoration.STRIKETHROUGH) == TextDecoration.State.TRUE;
             if (underline || strike) {
@@ -71,11 +77,15 @@ public final class VexUITextEngine {
     }
 
     FittedText fitMeasured(final Component text, final int maxWidth, final int offset) {
+        return fitMeasured(text, maxWidth, offset, false);
+    }
+
+    FittedText fitMeasured(final Component text, final int maxWidth, final int offset, final boolean compact) {
         List<Letter> letters = letters(text);
-        int total = letters.stream().mapToInt(letter -> advance(letter)).sum();
+        int total = width(text, compact);
         int limit = Math.max(0, maxWidth);
         boolean clipped = total > limit;
-        int dots = metrics.advance('.', false) * 3;
+        int dots = metrics.advance('.', false, compact) * 3;
         if (clipped && dots <= limit) {
             limit -= dots;
         }
@@ -83,7 +93,7 @@ public final class VexUITextEngine {
         Style last = Style.empty();
         int end = 0;
         for (Letter letter : letters) {
-            int advance = advance(letter);
+            int advance = advance(letter, compact);
             if (used + advance > limit) {
                 break;
             }
@@ -96,7 +106,7 @@ public final class VexUITextEngine {
             result = result.append(Component.text("...", last).decoration(TextDecoration.BOLD, false));
             used += dots;
         }
-        return new FittedText(result.font(FONTS[offset])
+        return new FittedText(result.font((compact ? COMPACT_FONTS : FONTS)[offset])
             .shadowColor(ShadowColor.shadowColor(0)), used);
     }
 
@@ -109,7 +119,7 @@ public final class VexUITextEngine {
             int used = 0;
             int space = -1;
             while (end < letters.size() && letters.get(end).point() != '\n') {
-                int advance = advance(letters.get(end));
+                int advance = advance(letters.get(end), false);
                 if (end > start && used + advance > Math.max(1, width)) {
                     break;
                 }
@@ -164,8 +174,9 @@ public final class VexUITextEngine {
         return result.build();
     }
 
-    private int advance(final Letter letter) {
-        return metrics.advance(letter.point(), letter.style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE);
+    private int advance(final Letter letter, final boolean compact) {
+        boolean bold = letter.style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE;
+        return metrics.advance(letter.point(), bold, compact);
     }
 
     private List<Letter> letters(final Component text) {

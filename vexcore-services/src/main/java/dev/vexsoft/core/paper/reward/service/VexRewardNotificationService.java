@@ -12,6 +12,7 @@ import dev.vexsoft.core.paper.vexui.action.VexUIClickSound;
 import dev.vexsoft.core.reward.notification.RewardDeliveryFeedback;
 import dev.vexsoft.core.reward.notification.RewardNotification;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
@@ -43,7 +44,7 @@ public final class VexRewardNotificationService implements RewardNotificationSer
                 }
                 // Receipt feedback belongs to each delivery, even when the shared feed merges its quantities.
                 if (RewardDeliveryFeedback.from(context) == RewardDeliveryFeedback.IMMEDIATE) {
-                    viewer.playSound(VexUIClickSound.pickUp().asSound());
+                    viewer.playSound(VexUIClickSound.pickUp().asSound(), Sound.Emitter.self());
                 }
                 toasts.show(context.player(), entries.stream().map(entry -> {
                     var resolved = new RewardNotification(entry.identity(), ui.resolveText(entry.name(), viewer.locale()),

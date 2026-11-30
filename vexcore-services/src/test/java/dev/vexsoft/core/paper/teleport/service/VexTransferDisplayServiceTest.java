@@ -2,6 +2,7 @@ package dev.vexsoft.core.paper.teleport.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -113,9 +114,10 @@ final class VexTransferDisplayServiceTest {
                 yield null;
             }
             case "playSound" -> {
+                assertSame(object, arguments[0]);
                 assertEquals("minecraft:entity.enderman.teleport", arguments[1]);
                 events.add("sound");
-                sounds.add(((Location) arguments[0]).clone());
+                sounds.add(location.clone());
                 yield null;
             }
             default -> throw new AssertionError(method.getName());

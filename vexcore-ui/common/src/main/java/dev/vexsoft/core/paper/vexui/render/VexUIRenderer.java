@@ -187,16 +187,16 @@ public final class VexUIRenderer {
                 for (int i = 0; i < wrapped.size(); i++) {
                     int y = bounds.y() + i * 12;
                     var line = text.fitMeasured(wrapped.get(i), bounds.width(), y % 9);
-                    label(bounds.x(), y, line.component(), line.width(), muted);
+                    label(bounds.x(), y, line.component(), line.width(), muted, false);
                 }
             } else if (node instanceof VexUIText label) {
-                var labelText = text.fitMeasured(label.text(), bounds.width(), bounds.y() % 9);
+                var labelText = text.fitMeasured(label.text(), bounds.width(), bounds.y() % 9, label.compact());
                 Component fitted = labelText.component();
                 int advance = labelText.width();
                 int x = label.centered() ? bounds.x() + Math.max(0, (bounds.width() - advance) / 2) : bounds.x();
                 // Native empty-space hit areas ignore a font's vertical offset. The background supplies the
                 // button's complete, correctly positioned action area instead of adding actions to label spaces.
-                label(x, bounds.y(), fitted, advance, muted);
+                label(x, bounds.y(), fitted, advance, muted, label.compact());
             } else if (node instanceof VexUIItemIcon icon) {
                 int point = metrics.icon(icon.sprite(), icon.pixels());
                 Component glyph = iconGlyph(point, bounds.y());
@@ -239,8 +239,9 @@ public final class VexUIRenderer {
             }
         }
 
-        private void label(final int x, final int y, final Component value, final int advance, final boolean muted) {
-            var decorated = text.decorations(value, frame.textShadow());
+        private void label(final int x, final int y, final Component value, final int advance, final boolean muted,
+                           final boolean compact) {
+            var decorated = text.decorations(value, frame.textShadow(), compact);
             var component = decorated.component();
             if (muted) {
                 component = component.color(TextColor.color(0x81798D));
@@ -249,10 +250,10 @@ public final class VexUIRenderer {
             for (var span : decorated.spans()) {
                 int color = muted ? 0x81798D : span.color();
                 if (span.underline()) {
-                    rect(x + span.x(), y + 10, span.width(), 1, color);
+                    rect(x + span.x(), y + (compact ? 8 : 10), span.width(), 1, color);
                 }
                 if (span.strike()) {
-                    rect(x + span.x(), y + 6, span.width(), 1, color);
+                    rect(x + span.x(), y + (compact ? 4 : 6), span.width(), 1, color);
                 }
             }
         }

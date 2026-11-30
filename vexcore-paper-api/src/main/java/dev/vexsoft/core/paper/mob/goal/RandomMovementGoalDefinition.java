@@ -22,7 +22,7 @@ public record RandomMovementGoalDefinition(int priority, double speed, double mi
             throw new IllegalArgumentException("Invalid random movement distances or speed");
         }
 
-        if (minimumYOffset > maximumYOffset || attempts < 1 || minimumIdleTicks < 1
+        if (minimumYOffset > maximumYOffset || attempts < 1 || minimumIdleTicks < 0
             || maximumIdleTicks < minimumIdleTicks || retryDelayTicks < 1) {
             throw new IllegalArgumentException("Invalid random movement bounds or timing");
         }
@@ -101,7 +101,7 @@ public record RandomMovementGoalDefinition(int priority, double speed, double mi
             return this;
         }
 
-        /** Sets the inclusive randomized idle interval. */
+        /** Sets the inclusive randomized idle interval. Use zero for no intentional pause. */
         public Builder idleTicks(final int minimum, final int maximum) {
             minimumIdleTicks = minimum;
             maximumIdleTicks = maximum;
