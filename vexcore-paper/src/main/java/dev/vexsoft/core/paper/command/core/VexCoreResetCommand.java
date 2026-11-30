@@ -19,7 +19,10 @@ import java.util.logging.Logger;
 
 /** Destructive player-container reset commands below the shared VexCore root. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({PlayerDataCoordinatorService.class, SendMessageService.class})
+@Dependencies({
+    PlayerDataCoordinatorService.class,
+    SendMessageService.class
+})
 public final class VexCoreResetCommand {
 
     private final PlayerDataCoordinatorService players;

@@ -76,12 +76,13 @@ val prepareVexUIClient = tasks.register("prepareVexUIClient") {
     outputs.file(clientJar)
     doLast {
         val target = clientJar.get().asFile
-        val source = if (target.isFile) target else supplied.orNull ?: run {
+        val cache = rootProject.file(".gradle/vexui/26.3-client.jar")
+        val source = supplied.orNull ?: if (cache.isFile) cache else if (target.isFile) target else run {
             check(!gradle.startParameter.isOffline) {
                 "Build VexUI once online or pass -PvexuiClientJar=<official-26.3-client.jar>."
             }
-            target.parentFile.mkdirs()
-            val partial = target.resolveSibling(target.name + ".part")
+            cache.parentFile.mkdirs()
+            val partial = cache.resolveSibling(cache.name + ".part")
             URI("https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar")
                 .toURL().openStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
             partial
@@ -89,10 +90,10 @@ val prepareVexUIClient = tasks.register("prepareVexUIClient") {
         val hash = MessageDigest.getInstance("SHA-1").digest(source.readBytes())
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         check(hash == "e877b6a07acd633fb3bb475002175cec036e7b87") { "Unexpected Minecraft 26.3 client SHA-1" }
-        if (source != target) {
-            target.parentFile.mkdirs()
-            Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
+        cache.parentFile.mkdirs()
+        target.parentFile.mkdirs()
+        if (source != cache) Files.copy(source.toPath(), cache.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        if (target != source) Files.copy(cache.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 }
 

@@ -59,7 +59,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 
 /** Coordinates player-data definitions, online containers, asynchronous saves, and recovery snapshots. */
-@Dependencies({PlayerDataStoreService.class, CacheService.class, ProfileLeaseService.class})
+@Dependencies({
+    PlayerDataStoreService.class,
+    CacheService.class,
+    ProfileLeaseService.class
+})
 public final class VexPlayerDataCoordinatorService implements PlayerDataCoordinatorService, AutoCloseable {
 
     private final Map<UUID, VexPlayer> players = new ConcurrentHashMap<>();

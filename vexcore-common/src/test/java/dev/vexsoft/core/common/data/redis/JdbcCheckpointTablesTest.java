@@ -40,6 +40,27 @@ class JdbcCheckpointTablesTest {
     @TempDir
     Path directory;
 
+    @org.junit.jupiter.api.Test
+    void postgresResetFencesPriorWritersAndRemainsAbsentUntilRecreated() throws Exception {
+        try (var database = new Database(true)) {
+            var connection = new org.postgresql.ds.PGSimpleDataSource();
+            connection.setURL(database.url);
+            try (var store = new dev.vexsoft.core.common.data.PostgresPlayerDataStore(database.url,
+                java.util.Objects.requireNonNullElse(connection.getUser(), System.getProperty("user.name")),
+                java.util.Objects.requireNonNullElse(connection.getPassword(), ""), 2, false, "postgres")) {
+                store.reconcileGlobalData().join();
+                var before = store.setGlobalData("test", "epoch", "1").join();
+                assertTrue(store.resetGlobalData("test", "epoch").join());
+                assertTrue(store.loadGlobalData("test", "epoch").join().isEmpty());
+                assertFalse(store.resetGlobalData("test", "epoch").join());
+                var after = store.compareAndSetGlobalData("test", "epoch", 0, "2").join().orElseThrow();
+                assertTrue(after.revision() > before.revision());
+                assertTrue(store.compareAndSetGlobalData("test", "epoch", before.revision(), "3").join().isEmpty());
+                assertEquals(after, store.loadGlobalData("test", "epoch").join().orElseThrow());
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void splitRowsExposePlayerProfileDomainRevisionAndJson(final boolean postgres) throws Exception {
@@ -92,13 +113,13 @@ class JdbcCheckpointTablesTest {
         try (var database = new Database(postgres)) {
             String inventory = personal("vexcore", "native_state" + DOMAIN_SUFFIX, PLAYER);
             String money = personal("vexcore", "currencies" + DOMAIN_SUFFIX, PLAYER);
-            String pet = personal("vexisles", "pet_buffer", PLAYER);
+            String pet = personal("vexisles", "reward_inbox", PLAYER);
             assertTrue(database.publish(0, "1-0", Map.of(inventory, record("{}", 1),
                 money, record("\"9007199254740993000\"", 1), pet, record("{}", 1)), Set.of()));
             assertTrue(database.publish(1, "2-0", Map.of(money, record("\"9007199254740993001\"", 2)), Set.of(pet)));
             assertEquals(1, database.generation("vexcore", "inventories"));
             assertEquals(2, database.generation("vexcore", "currencies"));
-            assertEquals(0, database.count("vexisles", "pet_buffer"));
+            assertEquals(0, database.count("vexisles", "reward_inbox"));
             assertState(Map.of(inventory, record("{}", 1), money, record("\"9007199254740993001\"", 2)),
                 database.repository.load("network").join().values());
             assertEquals(new NetworkCheckpointHead(2, "2-0"), database.repository.head("network").join());

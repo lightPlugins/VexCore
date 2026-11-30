@@ -43,7 +43,11 @@ import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 
 /** Suspends Velocity event processing, never its threads, while the source drains saves and transactions. */
-@Dependencies({MessagingService.class, AdmissionService.class, ConfigurationService.class})
+@Dependencies({
+    MessagingService.class,
+    AdmissionService.class,
+    ConfigurationService.class
+})
 public final class VexServerTransferService implements ServerTransferService, AutoCloseable {
 
     private final VexCoreVelocityPlugin plugin;
@@ -70,7 +74,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
         if (started.compareAndSet(false, true)) {
             proxy.getEventManager().register(plugin, this);
         }
@@ -109,8 +113,8 @@ public final class VexServerTransferService implements ServerTransferService, Au
     public EventTask onPreConnect(final ServerPreConnectEvent event) {
         RegisteredServer target = event.getResult().getServer().orElse(null);
         ServerConnection source = event.getPlayer().getCurrentServer().orElse(null);
-        Fallback fallback = fallbacks.asMap().remove(event.getPlayer().getUniqueId());
-        if (fallback != null && fallback.player() == event.getPlayer() && fallback.target().equals(target)
+        Fallback fallback = takeFallback(event.getPlayer());
+        if (fallback != null && fallback.target().equals(target)
             && (event.getPreviousServer() == null || fallback.source().equals(event.getPreviousServer()))
             && (source == null || fallback.source().equals(source.getServer()))) {
             // The stopped backend has already drained persistence and cannot answer another preparation request.
@@ -135,7 +139,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
                 return null;
             }
         }
-        if (pending.source != source || !pending.target.equals(target)
+        if (pending.player != event.getPlayer() || pending.source != source || !pending.target.equals(target)
             || !pending.sent.compareAndSet(false, true)) {
             event.setResult(ServerPreConnectEvent.ServerResult.denied());
             return null;
@@ -156,7 +160,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
                 return CompletableFuture.completedFuture(allowed);
             }
             return admissions.validate(admitted.options.admission()).exceptionally(failure -> false);
-        }).thenAccept(allowed -> {
+        }).applyToEither(admitted.cancelled, allowed -> allowed).thenAccept(allowed -> {
             if (!allowed || admitted.aborted.get() || !admitted.player.isActive()
                 || admitted.player.getCurrentServer().orElse(null) != admitted.source
                 || !event.getResult().getServer().map(admitted.target::equals).orElse(false)) {
@@ -195,6 +199,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
             // Never send ABORT to a drained source: that would try to resume its retired profile during shutdown.
             pending.aborted.set(true);
             remove(pending);
+            pending.cancelled.complete(false);
             pending.approval.complete(false);
         }
         var bypassSource = current == null ? event.getServer() : current.getServer();
@@ -216,9 +221,9 @@ public final class VexServerTransferService implements ServerTransferService, Au
 
     @Subscribe(async = false)
     public void onPostConnect(final ServerPostConnectEvent event) {
-        fallbacks.invalidate(event.getPlayer().getUniqueId());
+        takeFallback(event.getPlayer());
         Pending pending = players.get(event.getPlayer().getUniqueId());
-        if (pending != null) {
+        if (pending != null && pending.player == event.getPlayer()) {
             if (event.getPlayer().getCurrentServer().map(connection -> connection.getServer().equals(pending.target))
                 .orElse(false)) {
                 remove(pending);
@@ -230,23 +235,29 @@ public final class VexServerTransferService implements ServerTransferService, Au
 
     @Subscribe(async = false)
     public void onDisconnect(final DisconnectEvent event) {
-        fallbacks.invalidate(event.getPlayer().getUniqueId());
+        takeFallback(event.getPlayer());
         Pending pending = players.get(event.getPlayer().getUniqueId());
-        if (pending != null) {
+        if (pending != null && pending.player == event.getPlayer()) {
             abort(pending);
         }
     }
 
+    private Fallback takeFallback(final Player player) {
+        var id = player.getUniqueId();
+        var fallback = fallbacks.getIfPresent(id);
+        return fallback != null && fallback.player() == player && fallbacks.asMap().remove(id, fallback) ? fallback : null;
+    }
+
     @Override
-    public void close() {
-        fallbacks.invalidateAll();
-        players.values().forEach(this::abort);
-        if (started.compareAndSet(true, false)) {
+    public synchronized void close() {
+        if (started.getAndSet(false)) {
+            fallbacks.invalidateAll();
+            players.values().forEach(this::abort);
             proxy.getEventManager().unregisterListener(plugin, this);
         }
     }
 
-    private boolean install(final Pending pending) {
+    private synchronized boolean install(final Pending pending) {
         if (!started.get() || players.size() >= 1024 || players.putIfAbsent(pending.player.getUniqueId(), pending) != null) {
             return false;
         }
@@ -263,6 +274,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
         if (!pending.aborted.compareAndSet(false, true)) {
             return;
         }
+        pending.cancelled.complete(false);
         pending.approval.complete(false);
         remove(pending);
         messages.send(MessageTarget.server(pending.source.getServerInfo().getName()), TeleportMessages.ABORT,
@@ -299,6 +311,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
         private final RegisteredServer target;
         private final ServerPosition destination;
         private final TransferOptions options;
+        private final CompletableFuture<Boolean> cancelled = new CompletableFuture<>();
         private final CompletableFuture<Boolean> approval = new CompletableFuture<>();
         private final AtomicBoolean sent = new AtomicBoolean();
         private final AtomicBoolean aborted = new AtomicBoolean();

@@ -17,7 +17,11 @@ import java.util.Objects;
 import net.kyori.adventure.text.Component;
 
 /** Owner-aware stat localization backed by the shared localization registry. */
-@Dependencies({StatRegistryCoordinatorService.class, LocalizationRegistryService.class, PlaceholderService.class})
+@Dependencies({
+    StatRegistryCoordinatorService.class,
+    LocalizationRegistryService.class,
+    PlaceholderService.class
+})
 public final class VexStatLocalizationService implements StatLocalizationService {
 
     private final StatRegistryCoordinatorService stats;

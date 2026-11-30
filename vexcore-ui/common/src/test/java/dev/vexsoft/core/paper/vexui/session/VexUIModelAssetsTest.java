@@ -26,14 +26,14 @@ public final class VexUIModelAssetsTest {
         VexUIRegistration.owner(other);
         other.registerQueuedServices();
         var second = other.require(VexUIService.class);
-        Key model = Key.key("test:arkie");
+        Key model = Key.key("test:relic");
         Key another = Key.key("test:another");
         var texture = new VexUITexture(Key.key("test:preview"), 0xE001, 16, 16, 17, Component.empty());
         var assets = new VexUIModelAssets(Map.of(model, Map.of(16, texture)));
         var handle = fixture.ui.registerModelAssets(assets);
         assertTrue(second.findModelIcon(model, 16, Component.empty()).isEmpty());
         assertTrue(fixture.ui.findModelIcon(model, 32, Component.empty()).isEmpty());
-        var tooltip = Component.text("Arkie");
+        var tooltip = Component.text("Relic");
         assertEquals(tooltip, fixture.ui.findModelIcon(model, 16, tooltip).orElseThrow().tooltip());
         assertThrows(IllegalArgumentException.class, () -> fixture.ui.registerModelAssets(
             new VexUIModelAssets(Map.of(model, Map.of(16, texture), another, Map.of(16, texture)))));
@@ -52,12 +52,12 @@ public final class VexUIModelAssetsTest {
 
     @Test
     public void manifestPreservesFontMetricsAndRejectsDuplicateSizes() throws Exception {
-        String entry = "key=test:arkie\npixels=16\nfont=test:vexui/models/arkie/16\npoint=57345\nadvance=14\n";
+        String entry = "key=test:relic\npixels=16\nfont=test:vexui/models/relic/16\npoint=57345\nadvance=14\n";
         String manifest = "format=1\ncount=1\n" + entry.lines().map(line -> "model.0." + line + "\n")
             .reduce("", String::concat);
         var assets = VexUIModelAssets.read(new ByteArrayInputStream(manifest.getBytes(StandardCharsets.UTF_8)));
-        assertEquals(14, assets.models().get(Key.key("test:arkie")).get(16).advance());
-        assertThrows(IllegalArgumentException.class, () -> new VexUIModelAssets(Map.of(Key.key("test:arkie"),
+        assertEquals(14, assets.models().get(Key.key("test:relic")).get(16).advance());
+        assertThrows(IllegalArgumentException.class, () -> new VexUIModelAssets(Map.of(Key.key("test:relic"),
             Map.of(32, new VexUITexture(Key.key("test:preview"), 0xE001, 16, 16, 17, Component.empty())))));
     }
 }

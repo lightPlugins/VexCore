@@ -46,7 +46,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /** Default inventory and dialog frontend for localization editing. */
-@Dependencies({LocalizationEditorService.class, LocalizationService.class, ThemeColorService.class, PlayerService.class, InventoryService.class, DialogService.class})
+@Dependencies({
+    LocalizationEditorService.class,
+    LocalizationService.class,
+    ThemeColorService.class,
+    PlayerService.class,
+    InventoryService.class,
+    DialogService.class
+})
 public final class VexLocalizationEditorUiService implements LocalizationEditorUiService {
 
     private static final PageBounds CONTENT = PageBounds.rectangle(1, 1, 7, 4);

@@ -25,8 +25,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /** Builds localized acceptance views and grants one stack per validated, free test purchase. */
-@Dependencies({VexUIService.class, ConfigurationService.class, LocalizationService.class,
-    PlayerService.class, SendMessageService.class, ScheduleService.class})
+@Dependencies({
+    VexUIService.class,
+    ConfigurationService.class,
+    LocalizationService.class,
+    PlayerService.class,
+    SendMessageService.class,
+    ScheduleService.class
+})
 public final class VexUIDebugShop implements VexUIDebugShopService {
 
     private final VexUIService ui;

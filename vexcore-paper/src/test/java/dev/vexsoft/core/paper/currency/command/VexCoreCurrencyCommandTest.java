@@ -92,7 +92,7 @@ public final class VexCoreCurrencyCommandTest {
         var registry = new VexCurrencyRegistry(services);
         dependencies.put(CurrencyRegistry.class, registry);
         currency = registry.register(CurrencyDefinition.builder(
-            CurrencyKey.of("vexisles", "arkie_tumblebud_essence")).build());
+            CurrencyKey.of("vexisles", "dungeon_essence")).build());
         dependencies.put(PlayerService.class, proxy(PlayerService.class, (object, method, args) ->
             Optional.ofNullable(loaded.get(args[0]))));
         dependencies.put(SendMessageService.class, proxy(SendMessageService.class, (object, method, args) -> {
@@ -116,7 +116,7 @@ public final class VexCoreCurrencyCommandTest {
                 LanguageKey language = args[0] instanceof VexPlayer viewer
                     ? viewer.getContainer(LanguageContainer.class).getLanguage().getKey() : (LanguageKey) args[0];
                 return Component.text(WholeAmountFormatter.format((WholeAmount) args[2]) + " "
-                    + (language.equals(LanguageKey.DE_DE) ? "Tumblebud-Essenz" : "Tumblebud Essence"),
+                    + (language.equals(LanguageKey.DE_DE) ? "Kristall-Essenz" : "Kristall Essence"),
                     NamedTextColor.LIGHT_PURPLE);
             }));
         dependencies.put(RewardService.class, proxy(RewardService.class, (object, method, args) -> {
@@ -142,7 +142,7 @@ public final class VexCoreCurrencyCommandTest {
         assertEquals(2, output.get(alex).size());
         Component message = output.get(alex).getLast();
         assertTrue(plain(message).startsWith("CORE » de_DE"));
-        assertTrue(plain(message).contains("15aa Tumblebud-Essenz"));
+        assertTrue(plain(message).contains("15aa Kristall-Essenz"));
         assertTrue(hasColor(message));
         assertTrue(errors.isEmpty());
     }
@@ -155,10 +155,10 @@ public final class VexCoreCurrencyCommandTest {
         assertEquals(WholeAmount.ZERO, balance(alex));
         assertEquals(WholeAmountFormatter.parse("15aa"), balance(sam));
         assertEquals(Map.of(sam.getUniqueId(), List.of(WholeAmountFormatter.parse("15aa"))), receipts);
-        assertTrue(plain(output.get(alex).getFirst()).contains("15aa Tumblebud-Essenz"));
-        assertTrue(plain(output.get(sam).getFirst()).contains("received 15aa Tumblebud Essence"));
+        assertTrue(plain(output.get(alex).getFirst()).contains("15aa Kristall-Essenz"));
+        assertTrue(plain(output.get(sam).getFirst()).contains("received 15aa Kristall Essence"));
         assertEquals(1, commands.balancePlayer(source(alex), currency.getKey().value(), "Sam"));
-        assertTrue(plain(output.get(alex).getLast()).contains("balance 15aa Tumblebud-Essenz"));
+        assertTrue(plain(output.get(alex).getLast()).contains("balance 15aa Kristall-Essenz"));
     }
 
     @Test
@@ -190,7 +190,7 @@ public final class VexCoreCurrencyCommandTest {
         assertEquals("commands.vexcore.currency.player-only", errors.getLast());
         assertEquals(1, commands.givePlayer(source(console), currency.getKey().value(), "5m", "Sam"));
         assertEquals(WholeAmount.of(5_000_000), balance(sam));
-        assertTrue(plain(output.get(console).getFirst()).contains("given 5m Tumblebud Essence"));
+        assertTrue(plain(output.get(console).getFirst()).contains("given 5m Kristall Essence"));
     }
 
     @Test
@@ -220,15 +220,15 @@ public final class VexCoreCurrencyCommandTest {
     void suggestionsAndCommandArgumentsUseColonFreeIds() throws Exception {
         Player alex = player("Alex", LanguageKey.DE_DE);
         var suggestions = new CurrencySuggestionProvider(services)
-            .suggest(source(alex), new SuggestionsBuilder("arkie_", 0)).join().getList();
-        assertEquals(List.of("arkie_tumblebud_essence"), suggestions.stream().map(value -> value.getText()).toList());
+            .suggest(source(alex), new SuggestionsBuilder("dungeon_", 0)).join().getList();
+        assertEquals(List.of("dungeon_essence"), suggestions.stream().map(value -> value.getText()).toList());
         for (var suggestion : suggestions) {
             var reader = new StringReader(suggestion.getText());
             assertEquals(suggestion.getText(), StringArgumentType.word().parse(reader));
             assertFalse(reader.canRead());
             assertFalse(suggestion.getText().contains(":"));
         }
-        assertEquals(1, commands.give(source(alex), "vexisles.arkie_tumblebud_essence", "5m"));
+        assertEquals(1, commands.give(source(alex), "vexisles.dungeon_essence", "5m"));
         assertEquals(WholeAmount.of(5_000_000), balance(alex));
         assertEquals(0, commands.give(source(alex), currency.getKey().toString(), "5m"));
         assertEquals(WholeAmount.of(5_000_000), balance(alex));
@@ -240,20 +240,20 @@ public final class VexCoreCurrencyCommandTest {
         Player alex = player("Alex", LanguageKey.DE_DE);
         var coordinator = (CurrencyRegistryCoordinatorService) dependencies.get(CurrencyRegistryCoordinatorService.class);
         var other = coordinator.register(() -> "Other", CurrencyDefinition.builder(
-            CurrencyKey.of("other", "arkie_tumblebud_essence")).build());
-        assertEquals(0, commands.give(source(alex), "arkie_tumblebud_essence", "5m"));
+            CurrencyKey.of("other", "dungeon_essence")).build());
+        assertEquals(0, commands.give(source(alex), "dungeon_essence", "5m"));
         assertEquals("commands.vexcore.currency.ambiguous", errors.getLast());
         assertEquals(WholeAmount.ZERO, balance(alex));
         var suggestions = new CurrencySuggestionProvider(services)
             .suggest(source(alex), new SuggestionsBuilder("", 0)).join().getList();
-        assertEquals(List.of("other.arkie_tumblebud_essence", "vexisles.arkie_tumblebud_essence"),
+        assertEquals(List.of("other.dungeon_essence", "vexisles.dungeon_essence"),
             suggestions.stream().map(value -> value.getText()).toList());
         for (var suggestion : suggestions) {
             var reader = new StringReader(suggestion.getText());
             assertEquals(suggestion.getText(), StringArgumentType.word().parse(reader));
             assertFalse(reader.canRead());
         }
-        assertEquals(1, commands.give(source(alex), "vexisles.arkie_tumblebud_essence", "15aa"));
+        assertEquals(1, commands.give(source(alex), "vexisles.dungeon_essence", "15aa"));
         assertEquals(WholeAmountFormatter.parse("15aa"), balance(alex));
         assertEquals(WholeAmount.ZERO, loaded.get(alex.getUniqueId()).getContainer(CurrencyContainer.class)
             .getBalance(other));

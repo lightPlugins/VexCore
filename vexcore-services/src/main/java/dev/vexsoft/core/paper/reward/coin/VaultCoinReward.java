@@ -20,7 +20,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /** Vault-backed {@code coins} action reward. */
-@Dependencies({ExpressionService.class, EconomyService.class})
+@Dependencies({
+    ExpressionService.class,
+    EconomyService.class
+})
 public final class VaultCoinReward implements Reward {
 
     private final ExpressionService expressions;

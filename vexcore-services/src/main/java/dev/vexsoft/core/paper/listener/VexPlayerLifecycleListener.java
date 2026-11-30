@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -26,8 +27,14 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
-@Dependencies({PlayerDataCoordinatorService.class, PlayerDataStoreService.class, PlayerIdentityService.class,
-    SignalService.class, StatContributionCoordinatorService.class, ProfileSessionService.class})
+@Dependencies({
+    PlayerDataCoordinatorService.class,
+    PlayerDataStoreService.class,
+    PlayerIdentityService.class,
+    SignalService.class,
+    StatContributionCoordinatorService.class,
+    ProfileSessionService.class
+})
 public final class VexPlayerLifecycleListener implements Listener {
 
     private final PlayerDataCoordinatorService players;
@@ -38,8 +45,9 @@ public final class VexPlayerLifecycleListener implements Listener {
     private final ProfileSessionService profiles;
     private final Plugin plugin;
     private final Logger logger;
-    private final ConcurrentHashMap<UUID, UUID> loginAttempts = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, UUID> readyPlayers = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, AsyncPlayerPreLoginEvent> attempts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, VexPlayer> ready = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, CompletableFuture<Void>> retiring = new ConcurrentHashMap<>();
 
     public VexPlayerLifecycleListener(final VexServiceRegistry services) {
         VexServiceRegistry checkedServices = Objects.requireNonNull(services, "services");
@@ -66,59 +74,60 @@ public final class VexPlayerLifecycleListener implements Listener {
         }
 
         UUID uniqueId = event.getUniqueId();
-        UUID attemptId = UUID.randomUUID();
-
-        loginAttempts.put(uniqueId, attemptId);
-        CompletableFuture<VexPlayer> loading = identities.record(uniqueId, event.getName())
-            .thenCompose(ignored -> players.load(uniqueId, event.getName()));
-
-        try {
-            loading.orTimeout(dataStore.getLoginTimeout().toMillis(), TimeUnit.MILLISECONDS).join();
-
-            if (loginAttempts.get(uniqueId) != attemptId) {
-                event.disallow(
-                    AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
-                    Component.text(dataStore.getLoginKickMessage())
-                );
-
+        CompletableFuture<Void> previous;
+        synchronized (this) {
+            if (attempts.containsKey(uniqueId) || players.find(uniqueId)
+                .flatMap(player -> player.findPlatformPlayer(Player.class)).isPresent()) {
+                deny(event);
                 return;
             }
-
-            readyPlayers.put(uniqueId, attemptId);
-            CompletableFuture.runAsync(
-                () -> cleanupAttempt(uniqueId, attemptId),
-                CompletableFuture.delayedExecutor(dataStore.getLoginTimeout().toMillis(), TimeUnit.MILLISECONDS)
-            );
-        } catch (RuntimeException exception) {
-            cleanupAttempt(uniqueId, attemptId);
-            loading.thenAccept(ignored -> cleanupAbandonedLoad(uniqueId, attemptId));
-            logger.log(Level.SEVERE, "Unable to load VexPlayer " + uniqueId, exception);
-            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, Component.text(dataStore.getLoginKickMessage()));
+            attempts.put(uniqueId, event);
+            previous = retiring.getOrDefault(uniqueId, CompletableFuture.completedFuture(null));
         }
+        var loading = previous.thenCompose(ignored -> identities.record(uniqueId, event.getName()))
+            .thenCompose(ignored -> players.load(uniqueId, event.getName()));
+        long timeout = dataStore.getLoginTimeout().toMillis();
+        try {
+            VexPlayer player = loading.copy().orTimeout(timeout, TimeUnit.MILLISECONDS).join();
+            synchronized (this) {
+                ready.put(uniqueId, player);
+            }
+            CompletableFuture.runAsync(() -> abandon(event), CompletableFuture.delayedExecutor(timeout, TimeUnit.MILLISECONDS));
+        } catch (RuntimeException exception) {
+            abandon(event);
+            loading.thenAccept(this::releaseIfOffline);
+            logger.log(Level.SEVERE, "Unable to load VexPlayer " + uniqueId, exception);
+            deny(event);
+        }
+    }
+
+    private void deny(final AsyncPlayerPreLoginEvent event) {
+        event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, Component.text(dataStore.getLoginKickMessage()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerPreLoginComplete(final AsyncPlayerPreLoginEvent event) {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
-            cleanupCurrentAttempt(event.getUniqueId());
+            abandon(event);
         }
     }
 
     @EventHandler
     public void onPlayerJoin(final PlayerJoinEvent event) {
         UUID uniqueId = event.getPlayer().getUniqueId();
-        UUID attemptId = readyPlayers.remove(uniqueId);
-
-        if (attemptId == null || !loginAttempts.remove(uniqueId, attemptId)) {
-            event.getPlayer().kick(Component.text(dataStore.getLoginKickMessage()));
-
-            return;
+        VexPlayer player;
+        synchronized (this) {
+            var attempt = attempts.get(uniqueId);
+            player = ready.get(uniqueId);
+            if (attempt == null || player == null
+                || !attempt.getRawSocketAddress().equals(event.getPlayer().getConnection().getAddress())) {
+                event.getPlayer().kick(Component.text(dataStore.getLoginKickMessage()));
+                return;
+            }
+            ready.remove(uniqueId);
+            attempts.remove(uniqueId);
+            player.bindPlatformPlayer(event.getPlayer());
         }
-
-        VexPlayer player = players.find(uniqueId)
-            .orElseThrow(() -> new IllegalStateException("VexPlayer was not loaded before join: " + uniqueId));
-
-        player.bindPlatformPlayer(event.getPlayer());
         profiles.initialize(player).whenComplete((ignored, failure) -> {
             // Activation can kick before its future settles; diagnostics must survive entity retirement.
             if (failure != null) {
@@ -127,7 +136,8 @@ public final class VexPlayerLifecycleListener implements Listener {
             event.getPlayer().getScheduler().run(
                 plugin,
                 task -> {
-                    if (players.find(uniqueId).orElse(null) != player || !event.getPlayer().isConnected()) {
+                    if (players.find(uniqueId).orElse(null) != player || player.findPlatformPlayer(Player.class).orElse(null) != event.getPlayer()
+                        || !event.getPlayer().isConnected()) {
                         return;
                     }
                     if (failure != null) {
@@ -141,48 +151,53 @@ public final class VexPlayerLifecycleListener implements Listener {
     }
 
     @EventHandler
-    public void onPlayerQuit(final PlayerQuitEvent event) {
-        cleanupCurrentAttempt(event.getPlayer().getUniqueId());
-        CompletableFuture<Void> retirement = players.find(event.getPlayer().getUniqueId()).map(player -> {
-            CompletableFuture<Void> captured = profiles.retire(player);
-            statContributions.removePlayer(player);
-            player.unbindPlatformPlayer();
-            profiles.disconnected(player);
-            return captured;
-        }).orElseGet(() -> CompletableFuture.completedFuture(null));
-        retirement.thenCompose(ignored -> players.saveAndRemove(event.getPlayer().getUniqueId())).exceptionally(throwable -> {
-            logger.log(Level.SEVERE, "Unable to save VexPlayer " + event.getPlayer().getUniqueId(), throwable);
-
-            return null;
-        });
-    }
-
-    private void cleanupCurrentAttempt(final UUID uniqueId) {
-        UUID attemptId = loginAttempts.get(uniqueId);
-
-        if (attemptId != null) {
-            cleanupAttempt(uniqueId, attemptId);
-        }
-    }
-
-    private void cleanupAttempt(final UUID uniqueId, final UUID attemptId) {
-        if (!loginAttempts.remove(uniqueId, attemptId)) {
+    public synchronized void onPlayerQuit(final PlayerQuitEvent event) {
+        var id = event.getPlayer().getUniqueId();
+        var owner = players.find(id).orElse(null);
+        if (owner == null || owner.findPlatformPlayer(Player.class).orElse(null) != event.getPlayer()) {
             return;
         }
-
-        readyPlayers.remove(uniqueId, attemptId);
-        players.remove(uniqueId);
+        var saved = new CompletableFuture<Void>();
+        retiring.put(id, saved);
+        try {
+            var captured = profiles.retire(owner);
+            statContributions.removePlayer(owner);
+            owner.unbindPlatformPlayer();
+            profiles.disconnected(owner);
+            captured.thenCompose(ignored -> players.saveAndRemove(id)).whenComplete((ignored, failure) -> {
+                if (failure == null) {
+                    saved.complete(null);
+                } else {
+                    logger.log(Level.SEVERE, "Unable to save VexPlayer " + id, failure);
+                    saved.completeExceptionally(failure);
+                }
+                retiring.remove(id, saved);
+            });
+        } catch (RuntimeException failure) {
+            saved.completeExceptionally(failure);
+            retiring.remove(id, saved);
+            throw failure;
+        }
     }
 
-    private void cleanupAbandonedLoad(final UUID uniqueId, final UUID attemptId) {
-        UUID currentAttempt = loginAttempts.get(uniqueId);
-
-        if (currentAttempt == null || currentAttempt.equals(attemptId)) {
-            cleanupAttempt(uniqueId, attemptId);
-
-            if (loginAttempts.get(uniqueId) == null) {
-                players.remove(uniqueId);
+    private synchronized void abandon(final AsyncPlayerPreLoginEvent event) {
+        var id = event.getUniqueId();
+        if (attempts.remove(id, event)) {
+            var player = ready.remove(id);
+            if (player != null) {
+                releaseIfOffline(player);
             }
+        }
+    }
+
+    private synchronized void releaseIfOffline(final VexPlayer player) {
+        UUID id = player.getUniqueId();
+        if (!attempts.containsKey(id) && !retiring.containsKey(id)
+            && player.findPlatformPlayer(Player.class).isEmpty() && players.find(id).orElse(null) == player) {
+            players.saveAndRemove(id).exceptionally(failure -> {
+                logger.log(Level.SEVERE, "Unable to release login data for " + id, failure);
+                return null;
+            });
         }
     }
 }

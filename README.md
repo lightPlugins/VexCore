@@ -703,7 +703,7 @@ PostgreSQL checkpoints use a schema per plugin and a table per data area. Core u
 `vexcore.player_names`, `vexcore.inventories`, `vexcore.currencies`, `vexcore.delivery_inboxes`,
 `vexcore.profile_sessions`, `vexcore.world_items` and `vexcore.pickup`. Isles uses `vexisles.profiles`
 (one shared roster per profile), `vexisles.profile_accounts` (a player's profile list), `vexisles.profile_members`,
-`vexisles.loadouts`, `vexisles.pet_buffer`, `vexisles.shops` and further registered container tables.
+`vexisles.loadouts`, `vexisles.profile_returns`, `vexisles.shops` and further registered container tables.
 Tables are created lazily as their first records are saved. The SQL account needs permission to create plugin
 schemas/tables and read/write the checkpoint tables. Domain-specific native container names and departure
 receipt names are grouped into their data area, preserving the original `container_key`. New plugin containers

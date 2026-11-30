@@ -70,6 +70,8 @@ public final class VexPlayerLifecycleListenerTest {
         var platform = proxy(Player.class, (instance, method, arguments) -> switch (method.getName()) {
             case "getUniqueId" -> playerId;
             case "getScheduler" -> scheduler;
+            case "getConnection" -> proxy(io.papermc.paper.connection.PlayerGameConnection.class,
+                (connection, call, values) -> new InetSocketAddress(InetAddress.getLoopbackAddress(), 25565));
             default -> throw new AssertionError("Retired players must not receive callbacks: " + method.getName());
         });
         var players = proxy(PlayerDataCoordinatorService.class, (instance, method, arguments) -> switch (method.getName()) {
@@ -117,6 +119,106 @@ public final class VexPlayerLifecycleListenerTest {
         assertEquals(1, logged.size());
         assertSame(failure, logged.getFirst().getThrown());
         assertEquals("Unable to restore player profiles " + playerId, logged.getFirst().getMessage());
+    }
+
+    @Test
+    void deniedDuplicateAndStaleQuitCannotEvictAnotherConnection() {
+        var fixture = new Reconnect();
+        var first = fixture.event(21001);
+        var duplicate = fixture.event(21002);
+        fixture.listener.onPlayerPreLogin(first);
+        fixture.listener.onPlayerPreLogin(duplicate);
+        fixture.listener.onPlayerPreLoginComplete(duplicate);
+        assertEquals(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, duplicate.getLoginResult());
+        var old = fixture.platform(21001);
+        fixture.listener.onPlayerJoin(new PlayerJoinEvent(old, Component.empty()));
+        fixture.listener.onPlayerQuit(new org.bukkit.event.player.PlayerQuitEvent(old, Component.empty()));
+        var next = fixture.event(21002);
+        fixture.listener.onPlayerPreLogin(next);
+        fixture.listener.onPlayerQuit(new org.bukkit.event.player.PlayerQuitEvent(old, Component.empty()));
+        var current = fixture.platform(21002);
+        fixture.listener.onPlayerJoin(new PlayerJoinEvent(current, Component.empty()));
+        assertSame(current, fixture.cached.findPlatformPlayer(Player.class).orElseThrow());
+        assertEquals(1, fixture.saves);
+    }
+
+    @Test
+    void lateTimedOutLoadReleasesOnlyAnUnclaimedSession() {
+        var fixture = new Reconnect();
+        fixture.loading = new CompletableFuture<>();
+        fixture.timeout = Duration.ofMillis(5);
+        var late = fixture.loading;
+        var event = fixture.event(22001);
+        fixture.listener.onPlayerPreLogin(event);
+        assertEquals(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, event.getLoginResult());
+        late.complete(new VexPlayer(fixture.id, "Alex"));
+        assertEquals(1, fixture.saves);
+
+        fixture.loading = new CompletableFuture<>();
+        late = fixture.loading;
+        fixture.listener.onPlayerPreLogin(fixture.event(22002));
+        var owner = new VexPlayer(fixture.id, "Alex");
+        fixture.loading = CompletableFuture.completedFuture(owner);
+        fixture.timeout = Duration.ofMinutes(1);
+        fixture.listener.onPlayerPreLogin(fixture.event(22003));
+        var current = fixture.platform(22003);
+        fixture.listener.onPlayerJoin(new PlayerJoinEvent(current, Component.empty()));
+        late.complete(owner);
+        assertSame(current, fixture.cached.findPlatformPlayer(Player.class).orElseThrow());
+        assertEquals(1, fixture.saves);
+    }
+
+    private static final class Reconnect {
+        final UUID id = UUID.randomUUID();
+        VexPlayer cached;
+        int saves;
+        Duration timeout = Duration.ofMinutes(1);
+        CompletableFuture<VexPlayer> loading = CompletableFuture.completedFuture(new VexPlayer(id, "Alex"));
+        final VexPlayerLifecycleListener listener;
+
+        Reconnect() {
+            var logger = Logger.getAnonymousLogger();
+            logger.setUseParentHandlers(false);
+            var plugin = Proxy.newProxyInstance(Plugin.class.getClassLoader(), new Class<?>[]{Plugin.class, ServiceOwner.class},
+                (obj, method, args) -> logger);
+            listener = new VexPlayerLifecycleListener(proxy(VexServiceRegistry.class, (obj, method, args) -> {
+                if (method.getName().equals("getOwner")) {
+                    return plugin;
+                }
+                var type = (Class<?>) args[0];
+                return proxy(type, (service, call, parameters) -> switch (call.getName()) {
+                    case "find" -> Optional.ofNullable(cached);
+                    case "load" -> loading.thenApply(owner -> cached = owner);
+                    case "saveAndRemove" -> {
+                        saves++;
+                        cached = null;
+                        yield CompletableFuture.completedFuture(null);
+                    }
+                    case "record", "retire" -> CompletableFuture.completedFuture(null);
+                    case "initialize" -> new CompletableFuture<Void>();
+                    case "getLoginTimeout" -> timeout;
+                    case "getLoginKickMessage" -> "Please reconnect";
+                    case "removePlayer", "disconnected" -> null;
+                    default -> throw new AssertionError(call.getName());
+                });
+            }));
+        }
+
+        AsyncPlayerPreLoginEvent event(int port) {
+            var address = InetAddress.getLoopbackAddress();
+            var profile = proxy(PlayerProfile.class, (obj, method, args) -> method.getName().equals("getId") ? id : "Alex");
+            return new AsyncPlayerPreLoginEvent("Alex", address, new InetSocketAddress(address, port), id,
+                false, profile, "localhost", null);
+        }
+
+        Player platform(int port) {
+            return proxy(Player.class, (obj, method, args) -> switch (method.getName()) {
+                case "getUniqueId" -> id;
+                case "getConnection" -> proxy(io.papermc.paper.connection.PlayerGameConnection.class,
+                    (connection, call, values) -> new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
+                default -> throw new AssertionError(method.getName());
+            });
+        }
     }
 
     private static <T> T proxy(final Class<T> type, final InvocationHandler handler) {

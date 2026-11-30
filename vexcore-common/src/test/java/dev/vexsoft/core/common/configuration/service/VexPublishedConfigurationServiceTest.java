@@ -35,6 +35,7 @@ class VexPublishedConfigurationServiceTest {
             service.register(Snapshot.class, "gardens");
             service.readiness().join();
             var changes = new AtomicInteger();
+            service.subscribe(Snapshot.class, ignored -> { throw new IllegalStateException("Subscriber unavailable"); });
             service.subscribe(Snapshot.class, ignored -> changes.incrementAndGet());
             fixture.values.put("published_gardens", new StoredGlobalData(
                 "{\"commit\":\"" + COMMIT + "\",\"data\":{\"value\":42}}", 1));
@@ -195,7 +196,11 @@ class VexPublishedConfigurationServiceTest {
         service.register(Snapshot.class, "profiles");
         var notifications = new AtomicInteger();
         service.subscribe(Snapshot.class, value -> notifications.incrementAndGet());
+        var readiness = service.readiness();
         service.close();
+        assertTrue(readiness.isCompletedExceptionally());
+        assertTrue(service.readiness().isCompletedExceptionally());
+        assertThrows(IllegalStateException.class, () -> service.register(Snapshot.class, "profiles"));
         read.complete(Optional.of(new StoredGlobalData("{\"commit\":\"abc\",\"data\":{\"value\":42}}", 1)));
         assertEquals(0, notifications.get());
         assertFalse(service.isRegistered(Snapshot.class));

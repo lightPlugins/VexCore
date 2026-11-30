@@ -202,4 +202,16 @@
     <Class name="dev.vexsoft.core.paper.profile.listener.ProfileReadinessListenerTest$Fixture"/>
     <Method name="&lt;init&gt;"/>
   </Match>
+  <!-- The command coordinates maintenance on the active shared store. -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+    <Class name="dev.vexsoft.core.velocity.maintenance.NetworkWipeCommand"/>
+    <Field name="live"/>
+  </Match>
+  <!-- Event consumers receive the actual attacking Bukkit entity. -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+    <Class name="dev.vexsoft.core.paper.mob.event.MobDamagedEvent"/>
+    <Field name="attacker"/>
+  </Match>
 </FindBugsFilter>

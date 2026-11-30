@@ -808,7 +808,7 @@ final class VexUpgradeAnimationServiceTest {
         }
 
         private CompletableFuture<UpgradeAnimationOutcome> play() {
-            var texts = new UpgradeAnimationTexts(title, Component.text("Arkie"),
+            var texts = new UpgradeAnimationTexts(title, Component.text("Relic"),
                 Component.text("+4 to +5"), progressTemplate, Component.text("Charging"),
                 Component.text("Holding"), Component.text("Success"), Component.text("Failure"), Component.text("Skip"));
             return service.play(player, new UpgradeAnimationRequest(texts, settings, () -> {

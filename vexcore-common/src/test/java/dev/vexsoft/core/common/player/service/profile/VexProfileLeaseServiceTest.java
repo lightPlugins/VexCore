@@ -18,6 +18,21 @@ import org.junit.jupiter.api.Test;
 class VexProfileLeaseServiceTest {
 
     @Test
+    void shutdownCompletesRetirementWhileStorageIsStalled() {
+        var time = new java.util.concurrent.CompletableFuture<Long>();
+        var storage = (ProfileStorageService) Proxy.newProxyInstance(ProfileStorageService.class.getClassLoader(),
+            new Class<?>[]{ProfileStorageService.class}, (instance, method, arguments) -> time);
+        try (var leases = new VexProfileLeaseService(registry(storage))) {
+            var address = dev.vexsoft.core.api.player.profile.PlayerDataAddress.personal(
+                new ProfileDomain("test:game"), UUID.randomUUID(), UUID.randomUUID());
+            var result = leases.retire(address);
+            assertFalse(result.isDone());
+            leases.close();
+            assertTrue(result.isCompletedExceptionally());
+        }
+    }
+
+    @Test
     void onlyOneOwnerCanWriteAndReleasedFencesCannotBeReused() {
         var store = new MemoryPlayerDataStore();
         var storage = storage(store);

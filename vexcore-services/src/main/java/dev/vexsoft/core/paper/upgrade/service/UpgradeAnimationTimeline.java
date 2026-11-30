@@ -115,12 +115,12 @@ final class UpgradeAnimationTimeline {
         }
         int age = pulseAge < 0 ? tick - ticks[milestone] : pulseAge;
         int fadeTicks = milestone + 1 == ticks.length ? 18
-            : Math.min(18, Math.max(2, ticks[milestone + 1] - ticks[milestone] - 1));
+            : Math.clamp(ticks[milestone + 1] - ticks[milestone] - 1, 2, 18);
         double flash = Math.max(0, 1 - age / (double) fadeTicks);
         flash = flash * flash * (3 - 2 * flash);
         int retained = progress[milestone];
         int previous = milestone == 0 ? 0 : progress[milestone - 1];
-        int fillTicks = milestone + 1 == ticks.length ? Math.min(12, Math.max(1, finalFillTicks))
+        int fillTicks = milestone + 1 == ticks.length ? Math.clamp(finalFillTicks, 1, 12)
             : Math.min(12, ticks[milestone + 1] - ticks[milestone] - 1);
         double filled = Math.min(1, (age + 1) / (double) fillTicks);
         filled = filled * (2 - filled);

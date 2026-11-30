@@ -25,7 +25,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 /** Displays localized server-performance boss bars for subscribed players. */
-@Dependencies({ServerPerformanceService.class, ScheduleService.class, LocalizationService.class, PlayerService.class})
+@Dependencies({
+    ServerPerformanceService.class,
+    ScheduleService.class,
+    LocalizationService.class,
+    PlayerService.class
+})
 public final class VexPerformanceBossBarService implements PerformanceBossBarService, AutoCloseable {
 
     private static final long UPDATE_TICKS = 5L;

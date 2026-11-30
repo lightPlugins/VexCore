@@ -49,8 +49,15 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Commits native ownership and shared world journals atomically; native items never become an authority. */
-@Dependencies({ProfileSessionService.class, ProfileStorageService.class, PlayerDataCoordinatorService.class,
-    ScheduleService.class, WorldService.class, ServerIdentityService.class, CacheService.class})
+@Dependencies({
+    ProfileSessionService.class,
+    ProfileStorageService.class,
+    PlayerDataCoordinatorService.class,
+    ScheduleService.class,
+    WorldService.class,
+    ServerIdentityService.class,
+    CacheService.class
+})
 public final class VexProfileWorldItemService implements ProfileWorldItemService, AutoCloseable {
 
     private static final NamespacedKey DROP_ID = new NamespacedKey("vexcore", "profile_world_drop");

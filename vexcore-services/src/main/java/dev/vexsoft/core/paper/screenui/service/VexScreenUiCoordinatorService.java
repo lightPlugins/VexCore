@@ -47,7 +47,10 @@ import net.kyori.adventure.text.TextComponent;
 import org.bukkit.entity.Player;
 
 /** One shared bossbar and at most one queued render per player; no periodic idle tasks. */
-@Dependencies({ScheduleService.class, ScreenUiVersionDefinition.class})
+@Dependencies({
+    ScheduleService.class,
+    ScreenUiVersionDefinition.class
+})
 public final class VexScreenUiCoordinatorService implements ScreenUiCoordinatorService, AutoCloseable {
 
     private static final String PROGRESSION_SCREEN = "vexcore:progression";

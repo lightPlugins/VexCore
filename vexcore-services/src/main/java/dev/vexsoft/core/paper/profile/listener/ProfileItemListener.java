@@ -50,7 +50,12 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 /** Protects scoped physical possessions from other profiles, automation and public persistent containers. */
-@Dependencies({PlayerService.class, ProfileSessionService.class, ScheduleService.class, ProfileWorldItemService.class})
+@Dependencies({
+    PlayerService.class,
+    ProfileSessionService.class,
+    ScheduleService.class,
+    ProfileWorldItemService.class
+})
 public final class ProfileItemListener implements Listener {
 
     private final PlayerService players;

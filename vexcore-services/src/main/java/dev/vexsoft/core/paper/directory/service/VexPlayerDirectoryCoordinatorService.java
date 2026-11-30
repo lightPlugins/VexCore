@@ -26,7 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /** Default request coordinator for Velocity-backed player lookups. */
-@Dependencies({CacheService.class, MessagingService.class, NetworkPresenceService.class})
+@Dependencies({
+    CacheService.class,
+    MessagingService.class,
+    NetworkPresenceService.class
+})
 public final class VexPlayerDirectoryCoordinatorService implements PlayerDirectoryCoordinatorService, AutoCloseable {
 
     private static final long LOOKUP_TIMEOUT_SECONDS = 5L;

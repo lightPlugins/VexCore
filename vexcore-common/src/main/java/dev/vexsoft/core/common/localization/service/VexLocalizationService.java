@@ -11,7 +11,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Resolves and reloads one owner's localized messages through the shared localization registry. */
-@Dependencies({LocalizationRegistryService.class, PublishedConfigurationService.class})
+@Dependencies({
+    LocalizationRegistryService.class,
+    PublishedConfigurationService.class
+})
 public final class VexLocalizationService implements LocalizationService, AutoCloseable {
 
     private final LocalizationOwner owner;

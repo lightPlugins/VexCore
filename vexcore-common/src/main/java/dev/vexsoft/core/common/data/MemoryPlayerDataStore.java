@@ -190,9 +190,8 @@ public final class MemoryPlayerDataStore implements PlayerDataStore, GlobalDataS
     @Override
     public CompletableFuture<StoredGlobalData> setGlobalData(final String owner, final String key, final String value) {
         GlobalDataReference reference = new GlobalDataReference(owner, key);
-        StoredGlobalData stored = new StoredGlobalData(value, globalRevision.incrementAndGet());
-
-        globalValues.put(reference, stored);
+        StoredGlobalData stored = globalValues.compute(reference,
+            (ignored, current) -> new StoredGlobalData(value, globalRevision.incrementAndGet()));
         notifyGlobalChange(reference);
 
         return CompletableFuture.completedFuture(stored);

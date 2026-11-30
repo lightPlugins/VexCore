@@ -195,6 +195,37 @@ class VexServerTransferServiceTest {
     }
 
     @Test
+    void notificationsFromAPreviousConnectionCannotAbortTheCurrentTransfer() {
+        try (var fixture = new Fixture()) {
+            var event = fixture.event();
+            var resumed = execute(fixture.service.onPreConnect(event));
+            var previous = proxy(Player.class, (obj, method, args) -> fixture.playerId);
+            fixture.service.onPostConnect(new com.velocitypowered.api.event.player.ServerPostConnectEvent(previous, null));
+            assertFalse(resumed.isDone());
+            fixture.service.prepared(new TeleportPreparationResult(fixture.preparation().requestId(), true), "isles-1");
+            assertTrue(resumed.isDone());
+            assertEquals(fixture.target, event.getResult().getServer().orElseThrow());
+        }
+    }
+
+    @Test
+    void shutdownResumesTransferWhileAdmissionIsStillPending() {
+        try (var fixture = new Fixture()) {
+            fixture.validation = new CompletableFuture<>();
+            fixture.routed();
+            var event = fixture.event();
+            var resumed = execute(fixture.service.onPreConnect(event));
+            fixture.service.prepared(new TeleportPreparationResult(fixture.preparation().requestId(), true), "isles-1");
+            assertFalse(resumed.isDone());
+            fixture.service.close();
+            assertTrue(resumed.isDone());
+            assertTrue(event.getResult().getServer().isEmpty());
+            fixture.validation.complete(true);
+            assertTrue(event.getResult().getServer().isEmpty());
+        }
+    }
+
+    @Test
     void routedSwitchAwaitsAtomicAdmissionAndRejectsAnExpiredReservation() {
         try (var fixture = new Fixture()) {
             fixture.validation = new CompletableFuture<>();

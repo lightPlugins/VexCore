@@ -18,7 +18,11 @@ import java.util.Objects;
 import net.kyori.adventure.text.Component;
 
 /** Owner-aware currency localization backed by the shared localization registry. */
-@Dependencies({CurrencyRegistryCoordinatorService.class, LocalizationRegistryService.class, PlaceholderService.class})
+@Dependencies({
+    CurrencyRegistryCoordinatorService.class,
+    LocalizationRegistryService.class,
+    PlaceholderService.class
+})
 public final class VexCurrencyLocalizationService implements CurrencyLocalizationService {
 
     private final CurrencyRegistryCoordinatorService currencies;

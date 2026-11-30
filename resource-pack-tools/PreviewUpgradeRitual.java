@@ -132,7 +132,7 @@ public final class PreviewUpgradeRitual {
         int pixels = (int) Math.round(visibleProgress * 1.8);
         sprite(graphics, "bar_" + pixels, 180, 12, -90, 64, blend(CHARGE_TINT, 0xFFFFFF, flash));
         centered(graphics, "RESONANZSCHMIEDE", -102, 0x633A80);
-        centered(graphics, "Tumblebud", -83, 0x513675);
+        centered(graphics, "Kristall", -83, 0x513675);
         centered(graphics, "+4 -> +5  |  60 % Erfolgschance", -66, NORMAL);
         centered(graphics, progress + "%", -1, 0xB9BAC3);
         centered(graphics, success ? "RESONANZ ENTFESSELT"

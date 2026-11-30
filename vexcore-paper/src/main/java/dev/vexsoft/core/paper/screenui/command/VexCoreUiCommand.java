@@ -30,8 +30,14 @@ import org.bukkit.entity.Player;
 
 /** Opt-in visual acceptance test; does not change gameplay or ArcaneMonolith dialogs. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({ScreenUiService.class, LocalizationService.class, PlayerService.class, SendMessageService.class,
-    RewardToastService.class, VexUIService.class})
+@Dependencies({
+    ScreenUiService.class,
+    LocalizationService.class,
+    PlayerService.class,
+    SendMessageService.class,
+    RewardToastService.class,
+    VexUIService.class
+})
 public final class VexCoreUiCommand {
 
     private final ScreenUiService screens;

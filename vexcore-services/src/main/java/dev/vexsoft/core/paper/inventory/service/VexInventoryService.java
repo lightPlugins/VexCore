@@ -24,11 +24,13 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.plugin.Plugin;
 
 /** Renders inventories and manages each player's current view and navigation history. */
-@Dependencies({ScheduleService.class, PacketTransportAdapterService.class})
+@Dependencies({
+    ScheduleService.class,
+    PacketTransportAdapterService.class
+})
 public final class VexInventoryService implements InventoryService, AutoCloseable {
 
     private final VexServiceRegistry services;
@@ -117,7 +119,8 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
     public void suspend(final Player player) {
         execute(player, () -> {
             VexInventorySession session = sessions.get(player.getUniqueId());
-            if (session == null || session.getCurrentView() == null || session.isSuspended()) {
+            if (session == null || session.getCurrentView() == null || session.isSuspended()
+                || player.getOpenInventory().getTopInventory().getHolder() != session.getHolder()) {
                 return;
             }
             session.setSuspended(true);
@@ -139,8 +142,7 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
                 expectedView.onClose(createContext(player));
                 return;
             }
-            session.setSuspended(false);
-            refreshNow(player);
+            display(player, expectedView, false, false, 0, false);
         });
     }
 
@@ -157,7 +159,7 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
                     return;
                 }
 
-                openNow(player, session.pop(1), false, false);
+                backNow(player, session, 1);
             }
         );
     }
@@ -173,7 +175,7 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
             () -> {
                 VexInventorySession session = requireSession(player);
 
-                openNow(player, session.pop(steps), false, false);
+                backNow(player, session, steps);
             }
         );
     }
@@ -185,11 +187,15 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
             player,
             () -> {
                 VexInventorySession session = requireSession(player);
-                InventoryView target = session.popTo(key)
-                    .orElseThrow(() -> new IllegalStateException(
-                        "Inventory is not present in the viewer history: " + key));
-
-                openNow(player, target, false, false);
+                int steps = 0;
+                for (var entry : session.getHistory()) {
+                    steps++;
+                    if (entry.getKey().equals(key)) {
+                        backNow(player, session, steps);
+                        return;
+                    }
+                }
+                throw new IllegalStateException("Inventory is not present in the viewer history: " + key);
             }
         );
     }
@@ -310,47 +316,64 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
         final boolean pushHistory,
         final boolean clearHistory
     ) {
+        display(player, view, pushHistory, clearHistory, 0, true);
+    }
+
+    private void backNow(final Player player, final VexInventorySession session, final int steps) {
+        var target = session.getHistory().stream().skip(steps - 1L).findFirst()
+            .orElseThrow(() -> new IllegalStateException("Insufficient inventory history for " + steps + " steps"));
+        display(player, target.getView(), false, false, steps, true);
+    }
+
+    private void display(final Player player, final InventoryView view, final boolean pushHistory,
+                         final boolean clearHistory, final int backSteps, final boolean notifyOpen) {
         Objects.requireNonNull(view, "view");
-        UUID viewerId = player.getUniqueId();
-        VexInventorySession session = sessions.computeIfAbsent(
-            viewerId,
-            ignored -> {
-                VexInventoryHolder holder = new VexInventoryHolder(this, viewerId, view.getKey());
-
-                return new VexInventorySession(viewerId, holder);
+        UUID id = player.getUniqueId();
+        var previous = sessions.get(id);
+        var context = createContext(player);
+        var holder = new VexInventoryHolder(this, id, view.getKey());
+        var elements = snapshotElements(view, context);
+        var inventory = renderer.render(context, view, holder, elements, defaultTooltipStyle);
+        if (previous != null) {
+            previous.setSuppressNextClose(true);
+        }
+        try {
+            player.openInventory(inventory);
+        } finally {
+            if (previous != null) {
+                previous.setSuppressNextClose(false);
             }
-        );
-
-        InventoryContext context = createContext(player);
-        // Prepare the replacement before changing history or closing the current view. Rendering can fail.
-        Map<Integer, InventoryElement> elements = snapshotElements(view, context);
-        Inventory inventory = renderer.render(context, view, session.getHolder(), elements, defaultTooltipStyle);
-
-        if (clearHistory) {
-            session.getHistory().clear();
+            var top = player.getOpenInventory().getTopInventory();
+            if (previous != null && top.getHolder() != holder && top.getHolder() != previous.getHolder()
+                && sessions.remove(id, previous)) {
+                previous.getCurrentView().onClose(context);
+            }
         }
-
-        InventoryView current = session.getCurrentView();
-        boolean switching = current != null && current != view;
-
-        if (switching && pushHistory) {
-            session.push(current);
+        var top = player.getOpenInventory().getTopInventory();
+        if (top.getHolder() != holder || sessions.get(id) != previous) {
+            return;
         }
-
-        if (switching) {
+        var next = new VexInventorySession(id, holder);
+        var current = previous == null ? null : previous.getCurrentView();
+        if (previous != null && !clearHistory) {
+            next.getHistory().addAll(previous.getHistory());
+            if (backSteps > 0) {
+                next.pop(backSteps);
+            }
+            if (pushHistory && current != view) {
+                next.push(current);
+            }
+        }
+        next.setInventory(top);
+        next.updateRenderedElements(elements);
+        next.setCurrentView(view);
+        sessions.put(id, next);
+        if (current != null && current != view) {
             current.onClose(context);
         }
-
-        session.setSuspended(false);
-
-        InventoryHolder openHolder = player.getOpenInventory().getTopInventory().getHolder();
-
-        session.setSuppressNextClose(openHolder == session.getHolder());
-        session.setInventory(inventory);
-        session.updateRenderedElements(elements);
-        session.setCurrentView(view);
-        player.openInventory(inventory);
-        view.onOpen(context);
+        if (notifyOpen && sessions.get(id) == next) {
+            view.onOpen(context);
+        }
     }
 
     private void refreshNow(final Player player) {
@@ -362,26 +385,25 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
 
         InventoryView view = session.getCurrentView();
         InventoryContext context = createContext(player);
-        Map<Integer, InventoryElement> elements = snapshotElements(view, context);
         Inventory openInventory = player.getOpenInventory().getTopInventory();
         boolean sameInventory =
-            openInventory == session.getInventory() && openInventory.getHolder() == session.getHolder();
-        boolean sameShape = sameInventory && openInventory.getSize() == view.getSize();
+            openInventory.getHolder() == session.getHolder();
+        if (!sameInventory) {
+            handleClose(player, session.getHolder());
+            return;
+        }
+        boolean sameShape = openInventory.getSize() == view.getSize();
         boolean sameTitle = sameShape && Objects.equals(player.getOpenInventory().title(), view.getTitle(context));
 
         if (sameTitle) {
+            var elements = snapshotElements(view, context);
             renderer.renderInto(context, openInventory, elements, defaultTooltipStyle);
             session.updateRenderedElements(elements);
 
             return;
         }
 
-        session.setSuppressNextClose(sameInventory);
-        Inventory inventory = renderer.render(context, view, session.getHolder(), elements, defaultTooltipStyle);
-
-        session.setInventory(inventory);
-        session.updateRenderedElements(elements);
-        player.openInventory(inventory);
+        display(player, view, false, false, 0, false);
     }
 
     private Map<Integer, InventoryElement> snapshotElements(final InventoryView view, final InventoryContext context) {
@@ -395,10 +417,10 @@ public final class VexInventoryService implements InventoryService, AutoCloseabl
             session.getCurrentView().onClose(createContext(player));
         }
 
-        if (session != null && session.isSuspended()) {
-            return;
+        if (session != null && !session.isSuspended()
+            && player.getOpenInventory().getTopInventory().getHolder() == session.getHolder()) {
+            player.closeInventory();
         }
-        player.closeInventory();
     }
 
     private VexInventorySession requireSession(final Player player) {

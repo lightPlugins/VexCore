@@ -24,7 +24,10 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 /** Automatically removes a plugin's UI handles when its scope closes. */
-@Dependencies({ScreenUiCoordinatorService.class, CacheService.class})
+@Dependencies({
+    ScreenUiCoordinatorService.class,
+    CacheService.class
+})
 public final class VexScreenUiService implements ScreenUiService, AutoCloseable {
 
     private final ServiceOwner owner;

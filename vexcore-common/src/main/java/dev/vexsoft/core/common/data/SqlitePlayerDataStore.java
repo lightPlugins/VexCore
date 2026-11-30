@@ -350,7 +350,7 @@ public final class SqlitePlayerDataStore implements PlayerDataStore, GlobalDataS
         String sql = "INSERT INTO " + GLOBAL_DATA_TABLE
             + " (owner, data_key, value, revision, updated_at) VALUES (?, ?, ?, 1, ?)"
             + " ON CONFLICT(owner, data_key) DO UPDATE SET value = excluded.value,"
-            + " revision = revision + 1, updated_at = excluded.updated_at";
+            + " revision = ABS(revision) + 1, updated_at = excluded.updated_at";
 
         return CompletableFuture.supplyAsync(
             () -> {
@@ -391,9 +391,10 @@ public final class SqlitePlayerDataStore implements PlayerDataStore, GlobalDataS
             () -> {
                 String sql = expectedRevision == 0 ? "INSERT INTO " + GLOBAL_DATA_TABLE
                                                      + " (owner, data_key, value, revision, updated_at) VALUES (?, ?, ?, 1, ?)"
-                                                     + " ON CONFLICT(owner, data_key) DO NOTHING"
+                                                     + " ON CONFLICT(owner, data_key) DO UPDATE SET value = excluded.value,"
+                                                     + " revision = 1 - revision, updated_at = excluded.updated_at WHERE revision < 0"
                     : "UPDATE " + GLOBAL_DATA_TABLE + " SET value = ?, revision = revision + 1, updated_at = ?"
-                      + " WHERE owner = ? AND data_key = ? AND revision = ?";
+                      + " WHERE owner = ? AND data_key = ? AND revision > 0 AND revision = ?";
 
                 try (Connection connection = connection()) {
                     final int[] changed = new int[1];
@@ -439,7 +440,8 @@ public final class SqlitePlayerDataStore implements PlayerDataStore, GlobalDataS
 
     @Override
     public CompletableFuture<Boolean> resetGlobalData(final String owner, final String key) {
-        String sql = "DELETE FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ?";
+        String sql = "UPDATE " + GLOBAL_DATA_TABLE + " SET value = 'null', revision = -revision"
+            + " WHERE owner = ? AND data_key = ? AND revision > 0";
 
         return CompletableFuture.supplyAsync(
             () -> {
@@ -594,7 +596,7 @@ public final class SqlitePlayerDataStore implements PlayerDataStore, GlobalDataS
         final String owner,
         final String key
     ) throws SQLException {
-        String sql = "SELECT value, revision FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ?";
+        String sql = "SELECT value, revision FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ? AND revision > 0";
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, owner);

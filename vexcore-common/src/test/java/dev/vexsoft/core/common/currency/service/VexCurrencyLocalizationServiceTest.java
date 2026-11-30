@@ -34,17 +34,17 @@ final class VexCurrencyLocalizationServiceTest {
             });
         var coordinator = new VexCurrencyRegistryCoordinatorService(services);
         dependencies.put(CurrencyRegistryCoordinatorService.class, coordinator);
-        var key = CurrencyKey.of("vexisles", "arkie_tumblebud_essence");
+        var key = CurrencyKey.of("vexisles", "dungeon_essence");
         coordinator.register(() -> "VexIsles", CurrencyDefinition.builder(key).build());
-        Component localized = Component.text("15aa Tumblebud-Essenz", NamedTextColor.LIGHT_PURPLE);
+        Component localized = Component.text("15aa Kristall-Essenz", NamedTextColor.LIGHT_PURPLE);
         dependencies.put(LocalizationRegistryService.class,
             proxy(LocalizationRegistryService.class, (object, method, args) -> {
                 assertEquals("vexisles", args[0]);
                 assertEquals(LanguageKey.DE_DE, args[1]);
-                if (args[2].equals("currencies.arkie_tumblebud_essence.format")) {
+                if (args[2].equals("currencies.dungeon_essence.format")) {
                     assertEquals(Map.of("amount", "15000000000000000", "formatted_amount", "15aa"), args[3]);
                 } else {
-                    assertEquals("currencies.arkie_tumblebud_essence.name", args[2]);
+                    assertEquals("currencies.dungeon_essence.name", args[2]);
                     assertEquals(Map.of(), args[3]);
                 }
                 return LocalizedMessage.single(localized);

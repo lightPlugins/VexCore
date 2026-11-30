@@ -28,7 +28,11 @@ import java.util.Objects;
 import net.kyori.adventure.text.Component;
 
 /** Persistent {@code currencies} cost with exact compensating receipts. */
-@Dependencies({ExpressionService.class, CurrencyRegistry.class, CurrencyLocalizationService.class})
+@Dependencies({
+    ExpressionService.class,
+    CurrencyRegistry.class,
+    CurrencyLocalizationService.class
+})
 public final class CurrencyCost implements Cost {
 
     private final ExpressionService expressions;

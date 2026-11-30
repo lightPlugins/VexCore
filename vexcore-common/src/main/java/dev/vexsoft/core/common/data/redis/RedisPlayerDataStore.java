@@ -325,6 +325,7 @@ public final class RedisPlayerDataStore
         observedGlobals.add(new GlobalDataReference(owner, key));
         String field = global(owner, key);
         return read(List.of(field)).thenApply(values -> Optional.ofNullable(values.get(field))
+            .filter(record -> record.revision() > 0)
             .map(record -> new StoredGlobalData(record.value(), record.revision())));
     }
 
@@ -337,10 +338,29 @@ public final class RedisPlayerDataStore
     public CompletableFuture<Optional<StoredGlobalData>> compareAndSetGlobalData(
         final String owner, final String key, final long revision, final String value
     ) {
-        return commit(List.of(new Change(global(owner, key), revision, value, 0, false))).thenApply(committed -> {
+        if (revision < 0) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        String field = global(owner, key);
+        if (revision > 0) {
+            return writeGlobal(owner, key, field, revision, value);
+        }
+        return read(List.of(field)).thenCompose(values -> {
+            var current = values.get(field);
+            if (current != null && current.revision() > 0) {
+                return CompletableFuture.completedFuture(Optional.empty());
+            }
+            return writeGlobal(owner, key, field, current == null ? 0 : current.revision(), value);
+        });
+    }
+
+    private CompletableFuture<Optional<StoredGlobalData>> writeGlobal(
+        final String owner, final String key, final String field, final long expected, final String value
+    ) {
+        return commit(List.of(new Change(field, expected, value, 0, false, true))).thenApply(committed -> {
             if (committed) {
                 notifyChange(new GlobalDataReference(owner, key));
-                return Optional.of(new StoredGlobalData(value, revision + 1));
+                return Optional.of(new StoredGlobalData(value, Math.abs(expected) + 1));
             }
             return Optional.empty();
         });
@@ -875,6 +895,9 @@ public final class RedisPlayerDataStore
     private record StoredRecord(String value, long revision) {
     }
 
-    private record Change(String key, long expected, String value, long deadline, boolean remove) {
+    private record Change(String key, long expected, String value, long deadline, boolean remove, boolean exact) {
+        Change(String key, long expected, String value, long deadline, boolean remove) {
+            this(key, expected, value, deadline, remove, expected >= 0);
+        }
     }
 }

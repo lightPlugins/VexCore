@@ -13,7 +13,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 /** Sends localized messages to players and console recipients with an optional owner-specific prefix. */
-@Dependencies({LocalizedMessageService.class, PaperPlayerService.class})
+@Dependencies({
+    LocalizedMessageService.class,
+    PaperPlayerService.class
+})
 public final class VexSendMessageService implements SendMessageService {
 
     private final LocalizedMessageService messages;

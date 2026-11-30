@@ -18,8 +18,14 @@ import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
 
 /** Publishes one heartbeat per backend without reading gameplay data or waiting on a server thread. */
-@Dependencies({AdmissionService.class, ProfileSessionService.class, ServerIdentityService.class,
-    ScheduleService.class, WorldService.class, PlayerDataStoreService.class})
+@Dependencies({
+    AdmissionService.class,
+    ProfileSessionService.class,
+    ServerIdentityService.class,
+    ScheduleService.class,
+    WorldService.class,
+    PlayerDataStoreService.class
+})
 public final class VexBackendPresenceService implements BackendPresenceService, AutoCloseable {
 
     private final AdmissionService admissions;

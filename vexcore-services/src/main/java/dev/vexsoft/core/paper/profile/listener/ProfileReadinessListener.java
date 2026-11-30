@@ -33,7 +33,10 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 
 /** Guards mutable interactions during profile writes and movement during profile restoration. */
-@Dependencies({PlayerService.class, ProfileSessionService.class})
+@Dependencies({
+    PlayerService.class,
+    ProfileSessionService.class
+})
 public final class ProfileReadinessListener implements Listener {
 
     private final PlayerService players;

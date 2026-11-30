@@ -44,8 +44,12 @@ import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.util.Vector;
 
 /** Default owner-scoped custom mob lifecycle facade. */
-@Dependencies({MobRegistryCoordinatorService.class, MobRuntimeCoordinatorService.class, NmsMobAdapterService.class,
-    PacketTransportAdapterService.class})
+@Dependencies({
+    MobRegistryCoordinatorService.class,
+    MobRuntimeCoordinatorService.class,
+    NmsMobAdapterService.class,
+    PacketTransportAdapterService.class
+})
 public final class VexMobService implements MobService, Listener, AutoCloseable {
 
     private boolean visualListeners;

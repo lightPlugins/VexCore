@@ -164,7 +164,7 @@ public final class VexUIRenderer {
                     tooltip = panel.tooltip();
                     if (click == null && bounds.y() % 9 == 0 && bounds.height() % 9 == 0
                         && (panel.content() instanceof VexUIItemIcon || panel.content() instanceof VexUITexture)) {
-                        nativeRows(bounds, click, tooltip);
+                        nativeRows(bounds, null, tooltip);
                     } else {
                         hit(bounds, click, tooltip, panel.theme().background());
                     }

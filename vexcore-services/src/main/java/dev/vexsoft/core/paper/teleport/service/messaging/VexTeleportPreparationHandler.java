@@ -13,7 +13,10 @@ import dev.vexsoft.core.common.messaging.teleport.TeleportPreparationResult;
 import dev.vexsoft.core.paper.teleport.service.TeleportCoordinatorService;
 
 /** Saves the authenticated proxy's source session before acknowledging a connection gate. */
-@Dependencies({TeleportCoordinatorService.class, MessagingService.class})
+@Dependencies({
+    TeleportCoordinatorService.class,
+    MessagingService.class
+})
 public final class VexTeleportPreparationHandler implements MessageHandler<TeleportPreparation> {
 
     private final TeleportCoordinatorService teleports;

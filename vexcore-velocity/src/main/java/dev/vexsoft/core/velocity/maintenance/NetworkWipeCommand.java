@@ -27,6 +27,7 @@ public final class NetworkWipeCommand implements SimpleCommand, AutoCloseable {
         "vex_garden_upgrade_backups", "vex_garden_worlds", "vex_player_gardens");
     private final VexCoreVelocityPlugin plugin;
     private final ProxyServer proxy;
+    // The command coordinates maintenance on the active shared store.
     private final RedisPlayerDataStore live;
     private final RedisMessageChannel channel;
     private final SharedDatabase database;

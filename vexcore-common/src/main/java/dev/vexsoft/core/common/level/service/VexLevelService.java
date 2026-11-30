@@ -27,7 +27,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Default compiler for expression-based level definitions. */
-@Dependencies({ExpressionService.class, RequirementService.class, CostService.class, RewardService.class})
+@Dependencies({
+    ExpressionService.class,
+    RequirementService.class,
+    CostService.class,
+    RewardService.class
+})
 public final class VexLevelService implements LevelService {
 
     private final ExpressionService expressions;

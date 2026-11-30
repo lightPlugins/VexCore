@@ -26,7 +26,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 
 /** Default global-data coordinator backed by revisioned JSON and a bounded Caffeine cache. */
-@Dependencies({PlayerDataStoreService.class, CacheService.class})
+@Dependencies({
+    PlayerDataStoreService.class,
+    CacheService.class
+})
 public final class VexGlobalDataCoordinatorService implements GlobalDataCoordinatorService, AutoCloseable {
 
     private static final int MAX_UPDATE_ATTEMPTS = 16;

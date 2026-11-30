@@ -18,7 +18,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Reserves the first personal crafting input and disables vanilla player crafting. */
-@Dependencies({ScheduleService.class, RecipeBookPacketAdapterService.class})
+@Dependencies({
+    ScheduleService.class,
+    RecipeBookPacketAdapterService.class
+})
 public final class VexCraftingShortcutService implements CraftingShortcutService, AutoCloseable {
 
     private static final NamespacedKey MARKER = new NamespacedKey("vexcore", "crafting_shortcut");

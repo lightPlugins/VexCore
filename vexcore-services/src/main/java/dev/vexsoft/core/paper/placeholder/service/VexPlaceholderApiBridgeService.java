@@ -15,7 +15,10 @@ import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 
 /** Optional PlaceholderAPI lifecycle bridge for one Bukkit plugin. */
-@Dependencies({PlaceholderService.class, PlayerService.class})
+@Dependencies({
+    PlaceholderService.class,
+    PlayerService.class
+})
 public final class VexPlaceholderApiBridgeService implements PlaceholderApiBridgeService, Listener, AutoCloseable {
 
     private final Plugin plugin;

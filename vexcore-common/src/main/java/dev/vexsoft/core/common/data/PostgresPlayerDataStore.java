@@ -464,7 +464,7 @@ public final class PostgresPlayerDataStore implements PlayerDataStore, GlobalDat
 
     @Override
     public CompletableFuture<Optional<StoredGlobalData>> loadGlobalData(final String owner, final String key) {
-        String sql = "SELECT value, revision FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ?";
+        String sql = "SELECT value, revision FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ? AND revision > 0";
 
         return CompletableFuture.supplyAsync(
             () -> {
@@ -493,7 +493,7 @@ public final class PostgresPlayerDataStore implements PlayerDataStore, GlobalDat
         String sql =
             "INSERT INTO " + GLOBAL_DATA_TABLE + " (owner, data_key, value, revision) VALUES (?, ?, ?::jsonb, 1)"
                 + " ON CONFLICT (owner, data_key) DO UPDATE SET value = EXCLUDED.value," + " revision = "
-                + GLOBAL_DATA_TABLE + ".revision + 1," + " updated_at = CURRENT_TIMESTAMP RETURNING revision";
+                + "ABS(" + GLOBAL_DATA_TABLE + ".revision) + 1," + " updated_at = CURRENT_TIMESTAMP RETURNING revision";
 
         return CompletableFuture.supplyAsync(
             () -> {
@@ -535,7 +535,8 @@ public final class PostgresPlayerDataStore implements PlayerDataStore, GlobalDat
 
     @Override
     public CompletableFuture<Boolean> resetGlobalData(final String owner, final String key) {
-        String sql = "DELETE FROM " + GLOBAL_DATA_TABLE + " WHERE owner = ? AND data_key = ?";
+        String sql = "UPDATE " + GLOBAL_DATA_TABLE + " SET value = 'null', revision = -revision"
+            + " WHERE owner = ? AND data_key = ? AND revision > 0";
 
         return CompletableFuture.supplyAsync(
             () -> {
@@ -655,7 +656,9 @@ public final class PostgresPlayerDataStore implements PlayerDataStore, GlobalDat
     ) {
         String sql =
             "INSERT INTO " + GLOBAL_DATA_TABLE + " (owner, data_key, value, revision) VALUES (?, ?, ?::jsonb, 1)"
-                + " ON CONFLICT (owner, data_key) DO NOTHING RETURNING revision";
+                + " ON CONFLICT (owner, data_key) DO UPDATE SET value = EXCLUDED.value,"
+                + " revision = 1 - " + GLOBAL_DATA_TABLE + ".revision, updated_at = CURRENT_TIMESTAMP"
+                + " WHERE " + GLOBAL_DATA_TABLE + ".revision < 0 RETURNING revision";
 
         return writeComparedGlobalData(sql, owner, key, 0, value);
     }
@@ -668,7 +671,7 @@ public final class PostgresPlayerDataStore implements PlayerDataStore, GlobalDat
     ) {
         String sql = "UPDATE " + GLOBAL_DATA_TABLE
             + " SET value = ?::jsonb, revision = revision + 1, updated_at = CURRENT_TIMESTAMP"
-            + " WHERE owner = ? AND data_key = ? AND revision = ? RETURNING revision";
+            + " WHERE owner = ? AND data_key = ? AND revision > 0 AND revision = ? RETURNING revision";
 
         return writeComparedGlobalData(sql, owner, key, expectedRevision, value);
     }

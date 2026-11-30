@@ -31,12 +31,18 @@ local writes = {}
 for _, change in ipairs(changes) do
     local raw = redis.call('HGET', KEYS[1], change.key)
     local revision = raw and cjson.decode(raw).revision or 0
-    if change.expected >= 0 and revision ~= change.expected then return 'CONFLICT' end
+    if (change.exact or change.expected >= 0) and revision ~= change.expected then return 'CONFLICT' end
     if change.deadline > 0 and now >= change.deadline then return 'CONFLICT' end
     if change.value ~= cjson.null then
-        writes[change.key] = cjson.encode({value = change.value, revision = revision + 1})
+        writes[change.key] = cjson.encode({value = change.value, revision = math.abs(revision) + 1})
     elseif change.remove then
-        writes[change.key] = false
+        -- A logical global reset retains its last revision across checkpointing and cold recovery.
+        -- Maintenance wipes still physically delete every field, including their own fence.
+        if not ARGV[6] and string.sub(change.key, 1, 2) == 'g|' and revision > 0 then
+            writes[change.key] = cjson.encode({value = 'null', revision = -revision})
+        else
+            writes[change.key] = false
+        end
     end
 end
 -- Check the stream and receipt types before the first state mutation.

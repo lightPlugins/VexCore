@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +38,7 @@ public final class VexProfileLeaseService implements ProfileLeaseService, AutoCl
     private final Map<PlayerProfileContext, HeldLease> leases = new ConcurrentHashMap<>();
     private final ScheduledExecutorService renewals = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().daemon().name("VexCore-profile-leases").factory());
+    private final Set<CompletableFuture<List<ProfileDocumentChange>>> pendingRetirements = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile Function<PlayerProfileContext, CompletableFuture<Void>> retirementHandler;
     private volatile CompletableFuture<Void> shutdownDrain = CompletableFuture.completedFuture(null);
@@ -69,6 +71,8 @@ public final class VexProfileLeaseService implements ProfileLeaseService, AutoCl
             return CompletableFuture.failedFuture(new IllegalArgumentException("A personal profile is required"));
         }
         CompletableFuture<List<ProfileDocumentChange>> result = new CompletableFuture<>();
+        pendingRetirements.add(result);
+        result.orTimeout(50, TimeUnit.SECONDS).whenComplete((ignored, failure) -> pendingRetirements.remove(result));
         awaitRetirement(address, System.nanoTime() + Duration.ofSeconds(50).toNanos(), result);
         return result;
     }
@@ -175,6 +179,7 @@ public final class VexProfileLeaseService implements ProfileLeaseService, AutoCl
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        pendingRetirements.forEach(result -> result.completeExceptionally(new IllegalStateException("Profile lease service closed")));
         renewals.shutdownNow();
         shutdownDrain.handle((ignored, failure) -> null).thenRun(() -> List.copyOf(leases.keySet()).forEach(this::release));
     }
@@ -240,6 +245,9 @@ public final class VexProfileLeaseService implements ProfileLeaseService, AutoCl
         ProfileDocumentKey heartbeat = heartbeatKey(address);
         ProfileDocumentKey request = retirementKey(address);
         storage.databaseTime().thenCompose(now -> storage.load(List.of(fence, heartbeat, request)).thenCompose(stored -> {
+            if (result.isDone()) {
+                return CompletableFuture.completedFuture(null);
+            }
             LeaseFence owner = decode(stored.get(fence), LeaseFence.class, new LeaseFence(null, 0, 0, false));
             Heartbeat alive = decode(stored.get(heartbeat), Heartbeat.class, new Heartbeat(0));
             if (!owner.active() || alive.expiresAt() <= now) {

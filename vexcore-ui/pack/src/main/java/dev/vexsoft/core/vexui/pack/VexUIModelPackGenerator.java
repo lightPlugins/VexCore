@@ -157,7 +157,10 @@ public final class VexUIModelPackGenerator implements AutoCloseable {
         encoded.writeBytes(characters.toString().getBytes(StandardCharsets.UTF_8));
         String path = "vexui/models/atlas/" + UUID.nameUUIDFromBytes(encoded.toByteArray());
         Path file = output.resolve("assets/vexcore/textures/" + path + ".png");
-        Files.createDirectories(file.getParent());
+        var parent = file.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Files.write(file, pixels);
         for (int size : PREVIEW_SIZES) {
             for (int offset = 0; offset < 9; offset++) {

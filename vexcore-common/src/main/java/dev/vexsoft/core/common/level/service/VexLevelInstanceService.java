@@ -47,7 +47,11 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 
 /** Owner-scoped instance runtime using VexCore player transactions and sequential claims. */
-@Dependencies({LevelClaimService.class, LevelService.class, PlayerRewardTransactionService.class})
+@Dependencies({
+    LevelClaimService.class,
+    LevelService.class,
+    PlayerRewardTransactionService.class
+})
 public final class VexLevelInstanceService implements LevelInstanceService {
 
     private static final System.Logger LOGGER = System.getLogger(VexLevelInstanceService.class.getName());

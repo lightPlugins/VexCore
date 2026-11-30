@@ -19,17 +19,20 @@ import dev.vexsoft.core.common.messaging.service.RedisMessageChannel;
 import dev.vexsoft.core.common.player.service.data.PlayerDataStoreService;
 import dev.vexsoft.core.velocity.VexCoreVelocityPlugin;
 import dev.vexsoft.core.velocity.maintenance.NetworkWipeCommand;
+import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 
 /** Routes encoded messages between Velocity and backend servers, buffering pending deliveries. */
-@Dependencies({MessageCodecService.class, PlayerDataStoreService.class})
+@Dependencies({
+    MessageCodecService.class,
+    PlayerDataStoreService.class
+})
 public final class VexVelocityMessageTransportService implements MessageTransportService, AutoCloseable {
 
     private static final MinecraftChannelIdentifier CHANNEL = MinecraftChannelIdentifier.create("vexcore", "messaging");
@@ -42,7 +45,7 @@ public final class VexVelocityMessageTransportService implements MessageTranspor
     private final RedisMessageChannel redis;
     private final NetworkWipeCommand wipe;
     private final CopyOnWriteArrayList<Consumer<MessageEnvelope>> receivers = new CopyOnWriteArrayList<>();
-    private final ConcurrentHashMap<String, ConcurrentLinkedDeque<MessageEnvelope>> pending = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ArrayDeque<MessageEnvelope>> pending = new ConcurrentHashMap<>();
     private final AtomicBoolean started = new AtomicBoolean();
 
     public VexVelocityMessageTransportService(final VexServiceRegistry services) {
@@ -208,13 +211,20 @@ public final class VexVelocityMessageTransportService implements MessageTranspor
             return DeliveryResult.MESSAGE_TOO_LARGE;
         }
 
-        if (server.sendPluginMessage(CHANNEL, encoded)) {
-            return DeliveryResult.SENT;
-        }
-
-        queue(server.getServerInfo().getName(), message);
-
-        return DeliveryResult.QUEUED;
+        var sent = new AtomicBoolean();
+        pending.compute(server.getServerInfo().getName(), (name, queued) -> {
+            if (server.sendPluginMessage(CHANNEL, encoded)) {
+                sent.set(true);
+                return queued;
+            }
+            var messages = queued == null ? new ArrayDeque<MessageEnvelope>() : queued;
+            if (messages.size() >= MAX_PENDING_PER_SERVER) {
+                messages.removeFirst();
+            }
+            messages.addLast(message);
+            return messages;
+        });
+        return sent.get() ? DeliveryResult.SENT : DeliveryResult.QUEUED;
     }
 
     private DeliveryResult dispatch(final MessageEnvelope message) {
@@ -229,31 +239,16 @@ public final class VexVelocityMessageTransportService implements MessageTranspor
         return DeliveryResult.SENT;
     }
 
-    private void queue(final String serverName, final MessageEnvelope message) {
-        ConcurrentLinkedDeque<MessageEnvelope> serverQueue =
-            pending.computeIfAbsent(serverName, ignored -> new ConcurrentLinkedDeque<>());
-
-        while (serverQueue.size() >= MAX_PENDING_PER_SERVER) {
-            serverQueue.pollFirst();
-        }
-
-        serverQueue.addLast(message);
-    }
-
     private void flush(final RegisteredServer server) {
-        String serverName = server.getServerInfo().getName();
-        ConcurrentLinkedDeque<MessageEnvelope> serverQueue = pending.remove(serverName);
-
-        if (serverQueue == null) {
-            return;
-        }
-
-        MessageEnvelope message;
-
-        while ((message = serverQueue.pollFirst()) != null) {
-            if (!message.isExpired(System.currentTimeMillis())) {
-                deliver(server, message);
+        pending.computeIfPresent(server.getServerInfo().getName(), (name, queued) -> {
+            while (!queued.isEmpty()) {
+                var message = queued.getFirst();
+                if (!message.isExpired(System.currentTimeMillis()) && !server.sendPluginMessage(CHANNEL, codec.encode(message))) {
+                    break;
+                }
+                queued.removeFirst();
             }
-        }
+            return queued.isEmpty() ? null : queued;
+        });
     }
 }

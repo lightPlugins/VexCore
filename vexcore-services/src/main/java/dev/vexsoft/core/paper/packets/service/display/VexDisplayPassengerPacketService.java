@@ -34,7 +34,11 @@ public final class VexDisplayPassengerPacketService implements DisplayPassengerP
         List<FakePassengerMount> checked = List.copyOf(passengers);
 
         checked.forEach(passenger -> applyOffset(viewer, passenger));
-        mounts.put(key(viewer, vehicle.getEntityId()), checked);
+        if (checked.isEmpty()) {
+            mounts.remove(key(viewer, vehicle.getEntityId()));
+        } else {
+            mounts.put(key(viewer, vehicle.getEntityId()), checked);
+        }
         sendMounts(viewer, vehicle, checked);
     }
 
@@ -47,7 +51,11 @@ public final class VexDisplayPassengerPacketService implements DisplayPassengerP
         List<FakePassengerMount> checked = List.copyOf(passengers);
 
         checked.forEach(passenger -> applyOffset(viewer, passenger));
-        mounts.put(key(viewer, vehicleEntityId), checked);
+        if (checked.isEmpty()) {
+            mounts.remove(key(viewer, vehicleEntityId));
+        } else {
+            mounts.put(key(viewer, vehicleEntityId), checked);
+        }
         sendMounts(viewer, vehicleEntityId, checked);
     }
 

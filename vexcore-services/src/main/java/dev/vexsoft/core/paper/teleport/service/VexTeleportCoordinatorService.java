@@ -35,9 +35,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 /** Default async Paper teleport and Velocity transfer coordinator. */
-@Dependencies({WorldService.class, ServerIdentityService.class, MessagingService.class,
-    PlayerDataCoordinatorService.class, ProfileSessionService.class, PlayerTransferStoreService.class,
-    ProfileStorageService.class, AdmissionService.class})
+@Dependencies({
+    WorldService.class,
+    ServerIdentityService.class,
+    MessagingService.class,
+    PlayerDataCoordinatorService.class,
+    ProfileSessionService.class,
+    PlayerTransferStoreService.class,
+    ProfileStorageService.class,
+    AdmissionService.class
+})
 public final class VexTeleportCoordinatorService implements TeleportCoordinatorService, AutoCloseable {
 
     private static final long TRANSFER_TIMEOUT_SECONDS = 90L;

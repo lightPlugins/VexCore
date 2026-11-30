@@ -100,6 +100,23 @@ class SqlitePlayerDataStoreTest {
     }
 
     @Test
+    void resetFencesOldWritersEvenAfterRestart() {
+        try (var store = store()) {
+            store.reconcileGlobalData().join();
+            assertEquals(1, store.setGlobalData("test", "epoch", "{}").join().revision());
+            assertTrue(store.resetGlobalData("test", "epoch").join());
+            assertTrue(store.loadGlobalData("test", "epoch").join().isEmpty());
+        }
+        try (var store = store()) {
+            store.reconcileGlobalData().join();
+            var fresh = store.compareAndSetGlobalData("test", "epoch", 0, "2").join().orElseThrow();
+            assertEquals(2, fresh.revision());
+            assertTrue(store.compareAndSetGlobalData("test", "epoch", 1, "3").join().isEmpty());
+            assertEquals(fresh, store.loadGlobalData("test", "epoch").join().orElseThrow());
+        }
+    }
+
+    @Test
     void maintainsGlobalRevisionsAndPublishesLocalInvalidations() throws Exception {
         List<GlobalDataReference> changes = new ArrayList<>();
 

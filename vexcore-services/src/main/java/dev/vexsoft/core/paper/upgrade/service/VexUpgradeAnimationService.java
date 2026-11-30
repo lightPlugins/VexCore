@@ -36,7 +36,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 /** Finite tick-by-tick pixel rituals that wait for authoritative persistence before revealing success. */
-@Dependencies({ScheduleService.class, ScreenUiService.class})
+@Dependencies({
+    ScheduleService.class,
+    ScreenUiService.class
+})
 public final class VexUpgradeAnimationService implements UpgradeAnimationService, AutoCloseable {
 
     private static final int CHARGE_TINT = 0xE8E0ED;

@@ -63,9 +63,17 @@ import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 
 /** Runs profile transitions through fenced persistence and entity-thread native state restoration. */
-@Dependencies({PlayerDataCoordinatorService.class, ProfileLeaseService.class, ProfileStorageService.class,
-    PlayerDataStoreService.class, PlayerTransferStoreService.class, ServerIdentityService.class, AdmissionService.class,
-    TransferDisplayService.class, ScheduleService.class})
+@Dependencies({
+    PlayerDataCoordinatorService.class,
+    ProfileLeaseService.class,
+    ProfileStorageService.class,
+    PlayerDataStoreService.class,
+    PlayerTransferStoreService.class,
+    ServerIdentityService.class,
+    AdmissionService.class,
+    TransferDisplayService.class,
+    ScheduleService.class
+})
 public final class VexProfileSessionService implements ProfileSessionService, AutoCloseable {
 
     private final PlayerDataCoordinatorService players;

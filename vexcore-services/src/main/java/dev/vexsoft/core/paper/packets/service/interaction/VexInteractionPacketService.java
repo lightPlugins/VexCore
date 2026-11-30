@@ -13,7 +13,10 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 /** Default owner-scoped service for viewer-specific virtual interaction entities. */
-@Dependencies({DisplayPacketAdapterService.class, InteractionTrackerService.class})
+@Dependencies({
+    DisplayPacketAdapterService.class,
+    InteractionTrackerService.class
+})
 public final class VexInteractionPacketService implements InteractionPacketService, AutoCloseable {
 
     private final ServiceOwner owner;

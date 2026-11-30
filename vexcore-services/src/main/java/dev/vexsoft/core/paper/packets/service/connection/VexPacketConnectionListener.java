@@ -20,8 +20,12 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-@Dependencies({PacketConnectionService.class, DisplayPacketAdapterService.class, InteractionTrackerService.class,
-    InteractiveUiCoordinatorService.class})
+@Dependencies({
+    PacketConnectionService.class,
+    DisplayPacketAdapterService.class,
+    InteractionTrackerService.class,
+    InteractiveUiCoordinatorService.class
+})
 public final class VexPacketConnectionListener implements Listener {
 
     private final PacketConnectionService connections;

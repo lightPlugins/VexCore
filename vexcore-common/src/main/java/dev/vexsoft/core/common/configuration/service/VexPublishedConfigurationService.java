@@ -11,6 +11,7 @@ import dev.vexsoft.core.common.data.global.GlobalDataReference;
 import dev.vexsoft.core.common.data.global.GlobalDataStore;
 import dev.vexsoft.core.common.data.global.StoredGlobalData;
 import dev.vexsoft.core.common.player.service.data.PlayerDataStoreService;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,6 +32,7 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
     private final ObjectMapper mapper = new ObjectMapper();
     private final Map<Class<?>, Registration<?>> registrations = new ConcurrentHashMap<>();
     private final AutoCloseable subscription;
+    private boolean closed;
 
     public VexPublishedConfigurationService(final VexServiceRegistry services) {
         VexServiceRegistry checked = Objects.requireNonNull(services, "services");
@@ -47,6 +49,9 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
 
     @Override
     public synchronized <T> void register(final Class<T> type, final String system, final String legacySystem) {
+        if (closed) {
+            throw new IllegalStateException("Published configuration service closed");
+        }
         Class<T> checkedType = Objects.requireNonNull(type, "type");
         String checkedSystem = Objects.requireNonNull(system, "system");
 
@@ -103,7 +108,10 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
     }
 
     @Override
-    public CompletableFuture<Void> readiness() {
+    public synchronized CompletableFuture<Void> readiness() {
+        if (closed) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Published configuration service closed"));
+        }
         return CompletableFuture.allOf(registrations.values().stream().map(registration -> registration.initialization)
             .toArray(CompletableFuture[]::new));
     }
@@ -155,7 +163,7 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
     }
 
     @Override
-    public <T> AutoCloseable subscribe(final Class<T> type, final Consumer<T> listener) {
+    public synchronized <T> AutoCloseable subscribe(final Class<T> type, final Consumer<T> listener) {
         Registration<T> registration = registration(type);
         Consumer<T> checkedListener = Objects.requireNonNull(listener, "listener");
         registration.listeners.add(checkedListener);
@@ -165,8 +173,20 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
 
     @Override
     public void close() throws Exception {
+        List<Registration<?>> retired;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            retired = List.copyOf(registrations.values());
+            registrations.clear();
+        }
+        for (var registration : retired) {
+            registration.listeners.clear();
+            registration.initialization.completeExceptionally(new IllegalStateException("Published configuration service closed"));
+        }
         subscription.close();
-        registrations.clear();
     }
 
     @Override
@@ -301,7 +321,18 @@ public final class VexPublishedConfigurationService implements PublishedConfigur
 
             value = loaded;
             revision = newRevision;
-            listeners.forEach(listener -> listener.accept(loaded));
+            for (Consumer<T> listener : listeners) {
+                try {
+                    listener.accept(loaded);
+                } catch (RuntimeException failure) {
+                    if (configurationOwner != null) {
+                        configurationOwner.reportConfigurationWarning("Subscriber failed for " + key, failure);
+                    } else {
+                        System.getLogger(VexPublishedConfigurationService.class.getName())
+                            .log(System.Logger.Level.WARNING, "Subscriber failed for " + key, failure);
+                    }
+                }
+            }
         }
     }
 }

@@ -25,7 +25,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /** Reconstructable {@code stats} reward backed by the shared stat registry. */
-@Dependencies({ExpressionService.class, StatRegistry.class, StatLocalizationService.class})
+@Dependencies({
+    ExpressionService.class,
+    StatRegistry.class,
+    StatLocalizationService.class
+})
 public final class StatReward implements Reward {
 
     private final ExpressionService expressions;

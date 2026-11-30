@@ -31,7 +31,11 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 /** Opens sessions for the registry owner and retires them when that service scope closes. */
-@Dependencies({VexUICoordinatorService.class, ScheduleService.class, VexUIDialogService.class})
+@Dependencies({
+    VexUICoordinatorService.class,
+    ScheduleService.class,
+    VexUIDialogService.class
+})
 public final class VexUIRuntimeService implements VexUIService, AutoCloseable {
 
     private final ServiceOwner owner;

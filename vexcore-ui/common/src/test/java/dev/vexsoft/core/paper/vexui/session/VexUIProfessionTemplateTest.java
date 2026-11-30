@@ -751,7 +751,7 @@ public final class VexUIProfessionTemplateTest {
         private String unthemed;
 
         Provider() {
-            List<String> names = List.of("Bergbau", "Landwirtschaft", "Holzfällen", "Schmieden", "Verzaubern", "Arkiologie");
+            List<String> names = List.of("Bergbau", "Landwirtschaft", "Holzfällen", "Schmieden", "Verzaubern", "Kampf");
             List<String> icons = List.of("iron_pickaxe", "iron_hoe", "iron_axe", "iron_ingot", "enchanted_book", "ender_eye");
             var rewards = IntStream.range(0, 14).mapToObj(index -> new Entry("reward_" + index,
                 Component.text((index + 1) + "x Eisenbarren"), List.of(Component.text("Belohnung für deinen Fortschritt")),

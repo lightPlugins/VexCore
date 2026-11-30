@@ -34,9 +34,16 @@ import org.bukkit.entity.Player;
 
 /** Generic administration and balance inspection for every registered virtual currency. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({CurrencyRegistry.class, CurrencyLocalizationService.class, PlayerService.class,
-    SendMessageService.class, LocalizationService.class, PlaceholderService.class, ScheduleService.class,
-    RewardService.class})
+@Dependencies({
+    CurrencyRegistry.class,
+    CurrencyLocalizationService.class,
+    PlayerService.class,
+    SendMessageService.class,
+    LocalizationService.class,
+    PlaceholderService.class,
+    ScheduleService.class,
+    RewardService.class
+})
 public final class VexCoreCurrencyCommand {
 
     private static final String TEXT = "commands.vexcore.currency.";

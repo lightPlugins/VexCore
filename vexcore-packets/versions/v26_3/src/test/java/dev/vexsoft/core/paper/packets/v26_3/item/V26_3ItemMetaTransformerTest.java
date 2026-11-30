@@ -118,19 +118,19 @@ public final class V26_3ItemMetaTransformerTest {
 
     @Test
     void creativePetKeepsItsRealModelWhileLocalizedTextIsRemoved() {
-        var model = new NamespacedKey("isles", "arkie-tumblebud-item");
+        var model = new NamespacedKey("isles", "dungeon-relic");
         var rendered = new ItemStack(Holder.direct(Items.NAME_TAG, DataComponentMap.EMPTY));
         rendered.set(DataComponents.ITEM_MODEL, Identifier.parse(model.asString()));
-        rendered.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Tumblebud +5"));
+        rendered.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Kristall +5"));
         rendered.set(DataComponents.LORE, new ItemLore(List.of(net.minecraft.network.chat.Component.literal("Boni"))));
         rendered.set(DataComponents.MAX_STACK_SIZE, 1);
         var identity = new CompoundTag();
         identity.putString("pet_id", "ca7a8f2d-a1f5-4083-9d17-0ef6a87e88a7");
-        identity.putString("arkie_rarity", "epic");
+        identity.putString("relic_rarity", "epic");
         identity.putInt("upgrade_level", 5);
         rendered.set(DataComponents.CUSTOM_DATA, CustomData.of(identity));
         var rule = FakeItemMetaRule.builder().itemModel(model).persistentItemModel(model)
-            .displayName(net.kyori.adventure.text.Component.text("Tumblebud +5"))
+            .displayName(net.kyori.adventure.text.Component.text("Kristall +5"))
             .lore(List.of(net.kyori.adventure.text.Component.text("Boni")))
             .loreMode(FakeItemLoreMode.REPLACE).build();
 
@@ -142,14 +142,14 @@ public final class V26_3ItemMetaTransformerTest {
         assertEquals(rendered.get(DataComponents.CUSTOM_DATA), restored.get(DataComponents.CUSTOM_DATA));
         assertNull(restored.get(DataComponents.CUSTOM_NAME));
         assertNull(restored.get(DataComponents.LORE));
-        assertEquals("Tumblebud +5", rendered.get(DataComponents.CUSTOM_NAME).getString());
+        assertEquals("Kristall +5", rendered.get(DataComponents.CUSTOM_NAME).getString());
     }
 
     @Test
     void viewerOnlyModelIsRemovedButAConfiguredModelIsRestoredInstead() {
         var rendered = new ItemStack(Holder.direct(Items.NAME_TAG, DataComponentMap.EMPTY));
         var preview = new NamespacedKey("isles", "preview");
-        var persistent = new NamespacedKey("isles", "arkie-tumblebud-item");
+        var persistent = new NamespacedKey("isles", "dungeon-relic");
         rendered.set(DataComponents.ITEM_MODEL, Identifier.parse(preview.asString()));
         var transientRule = FakeItemMetaRule.builder().itemModel(preview).build();
 

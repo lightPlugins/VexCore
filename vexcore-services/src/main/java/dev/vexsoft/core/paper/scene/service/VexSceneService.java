@@ -14,8 +14,13 @@ import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /** Binds scene playback to the requesting plugin's lifetime. */
-@Dependencies({SceneCoordinatorService.class, ScreenUiService.class, TextDisplayPacketService.class,
-    CameraPacketService.class, ActionBarService.class})
+@Dependencies({
+    SceneCoordinatorService.class,
+    ScreenUiService.class,
+    TextDisplayPacketService.class,
+    CameraPacketService.class,
+    ActionBarService.class
+})
 public final class VexSceneService implements SceneService, AutoCloseable {
 
     private final SceneCoordinatorService coordinator;

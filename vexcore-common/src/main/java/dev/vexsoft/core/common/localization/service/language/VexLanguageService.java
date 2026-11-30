@@ -17,7 +17,11 @@ import java.util.Optional;
 import net.kyori.adventure.text.Component;
 
 /** Resolves available languages, installs player language containers, and reloads localization resources. */
-@Dependencies({LocalizationRegistryService.class, LanguageChangeDispatcherService.class, PlayerContainerService.class})
+@Dependencies({
+    LocalizationRegistryService.class,
+    LanguageChangeDispatcherService.class,
+    PlayerContainerService.class
+})
 public final class VexLanguageService implements LanguageService {
 
     private static final String CORE_OWNER = "VexCore";

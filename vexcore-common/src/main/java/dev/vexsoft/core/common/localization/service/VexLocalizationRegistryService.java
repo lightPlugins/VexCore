@@ -25,7 +25,10 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
 /** Loads owner-specific language resources and resolves localized messages with placeholders and theme colors. */
-@Dependencies({CacheService.class, ThemeColorService.class})
+@Dependencies({
+    CacheService.class,
+    ThemeColorService.class
+})
 public final class VexLocalizationRegistryService implements LocalizationRegistryService {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("%([A-Za-z0-9_.-]+)%");

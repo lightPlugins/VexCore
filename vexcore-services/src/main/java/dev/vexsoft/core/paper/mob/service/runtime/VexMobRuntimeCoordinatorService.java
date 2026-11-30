@@ -90,7 +90,14 @@ import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.util.Vector;
 
 /** Default custom mob runtime with opt-in native goals and viewer-specific presentation. */
-@Dependencies({NmsMobAdapterService.class, TextDisplayPacketService.class, DisplayPassengerPacketService.class, MobGlowPacketService.class, MobHitPacketService.class, ScheduleService.class})
+@Dependencies({
+    NmsMobAdapterService.class,
+    TextDisplayPacketService.class,
+    DisplayPassengerPacketService.class,
+    MobGlowPacketService.class,
+    MobHitPacketService.class,
+    ScheduleService.class
+})
 public final class VexMobRuntimeCoordinatorService implements MobRuntimeCoordinatorService, Listener, AutoCloseable {
 
     private static final double DEFAULT_ATTACK_KNOCKBACK = 0.4D;

@@ -335,8 +335,9 @@ public final class ScreenUiRenderer {
         }
 
         var adapter = Objects.requireNonNull(version, "Anchored UI requires a version adapter");
-        if (layout.font() != null) {
-            return adapter.contributedTextFont(layout.font().asset(), layout.anchor(), y, layout.scale());
+        var font = layout.font();
+        if (font != null) {
+            return adapter.contributedTextFont(font.asset(), layout.anchor(), y, layout.scale());
         }
         if (layout.transition() != null) {
             return adapter.transitionTextFont(layout.anchor(), y, layout.scale(), layout.transition());

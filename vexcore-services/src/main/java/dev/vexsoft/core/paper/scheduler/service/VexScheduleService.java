@@ -13,7 +13,6 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import lombok.Getter;
@@ -50,7 +49,8 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
     public VexTask runGlobal(final Runnable task) {
         ensureOpen();
 
-        return track(server.getGlobalRegionScheduler().run(owner, callback(task)));
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getGlobalRegionScheduler().run(owner, callback));
     }
 
     @Override
@@ -58,7 +58,8 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         ensureOpen();
         requirePositive(delayTicks, "delayTicks");
 
-        return track(server.getGlobalRegionScheduler().runDelayed(owner, callback(task), delayTicks));
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getGlobalRegionScheduler().runDelayed(owner, callback, delayTicks));
     }
 
     @Override
@@ -67,10 +68,11 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         requirePositive(initialDelayTicks, "initialDelayTicks");
         requirePositive(periodTicks, "periodTicks");
 
-        return track(server.getGlobalRegionScheduler()
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getGlobalRegionScheduler()
             .runAtFixedRate(
                 owner,
-                callback(task),
+                callback,
                 initialDelayTicks,
                 periodTicks
             ));
@@ -80,7 +82,8 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
     public VexTask runAt(final Location location, final Runnable task) {
         ensureOpen();
 
-        return track(server.getRegionScheduler().run(owner, requireLocation(location), callback(task)));
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getRegionScheduler().run(owner, requireLocation(location), callback));
     }
 
     @Override
@@ -88,11 +91,12 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         ensureOpen();
         requirePositive(delayTicks, "delayTicks");
 
-        return track(server.getRegionScheduler()
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getRegionScheduler()
             .runDelayed(
                 owner,
                 requireLocation(location),
-                callback(task),
+                callback,
                 delayTicks
             ));
     }
@@ -108,11 +112,12 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         requirePositive(initialDelayTicks, "initialDelayTicks");
         requirePositive(periodTicks, "periodTicks");
 
-        return track(server.getRegionScheduler()
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getRegionScheduler()
             .runAtFixedRate(
                 owner,
                 requireLocation(location),
-                callback(task),
+                callback,
                 initialDelayTicks,
                 periodTicks
             ));
@@ -126,16 +131,16 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
     @Override
     public Optional<VexTask> runFor(final Entity entity, final Runnable task, final Runnable retired) {
         ensureOpen();
-        AtomicReference<ScheduledTask> reference = new AtomicReference<>();
+        var callback = new TaskCallback(task, retired);
         ScheduledTask scheduled = Objects.requireNonNull(entity, "entity")
             .getScheduler()
             .run(
                 owner,
-                callback(task),
-                retiredCallback(retired, reference)
+                callback,
+                callback::retire
             );
 
-        return trackEntity(scheduled, reference);
+        return Optional.ofNullable(scheduled).map(callback::track);
     }
 
     @Override
@@ -147,17 +152,17 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
     ) {
         ensureOpen();
         requirePositive(delayTicks, "delayTicks");
-        AtomicReference<ScheduledTask> reference = new AtomicReference<>();
+        var callback = new TaskCallback(task, retired);
         ScheduledTask scheduled = Objects.requireNonNull(entity, "entity")
             .getScheduler()
             .runDelayed(
                 owner,
-                callback(task),
-                retiredCallback(retired, reference),
+                callback,
+                callback::retire,
                 delayTicks
             );
 
-        return trackEntity(scheduled, reference);
+        return Optional.ofNullable(scheduled).map(callback::track);
     }
 
     @Override
@@ -171,23 +176,24 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         ensureOpen();
         requirePositive(initialDelayTicks, "initialDelayTicks");
         requirePositive(periodTicks, "periodTicks");
-        AtomicReference<ScheduledTask> reference = new AtomicReference<>();
+        var callback = new TaskCallback(task, retired);
         ScheduledTask scheduled = Objects.requireNonNull(entity, "entity").getScheduler().runAtFixedRate(
             owner,
-            callback(task, retiredCallback(retired, reference)),
-            retiredCallback(retired, reference),
+            callback,
+            callback::retire,
             initialDelayTicks,
             periodTicks
         );
 
-        return trackEntity(scheduled, reference);
+        return Optional.ofNullable(scheduled).map(callback::track);
     }
 
     @Override
     public VexTask runAsync(final Runnable task) {
         ensureOpen();
 
-        return track(server.getAsyncScheduler().runNow(owner, callback(task)));
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getAsyncScheduler().runNow(owner, callback));
     }
 
     @Override
@@ -199,7 +205,8 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
             return runAsync(task);
         }
 
-        return track(server.getAsyncScheduler().runDelayed(owner, callback(task), delayNanos, TimeUnit.NANOSECONDS));
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getAsyncScheduler().runDelayed(owner, callback, delayNanos, TimeUnit.NANOSECONDS));
     }
 
     @Override
@@ -208,10 +215,11 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         long initialDelayNanos = requireNonNegative(initialDelay, "initialDelay").toNanos();
         long intervalNanos = requirePositive(interval, "interval").toNanos();
 
-        return track(server.getAsyncScheduler()
+        var callback = new TaskCallback(task, null);
+        return callback.track(server.getAsyncScheduler()
             .runAtFixedRate(
                 owner,
-                callback(task),
+                callback,
                 initialDelayNanos,
                 intervalNanos,
                 TimeUnit.NANOSECONDS
@@ -223,8 +231,6 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         for (ScheduledVexTask task : new ArrayList<>(tasks.values())) {
             task.cancel();
         }
-
-        tasks.clear();
     }
 
     @Override
@@ -232,82 +238,6 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         if (closed.compareAndSet(false, true)) {
             cancelAll();
         }
-    }
-
-    private Consumer<ScheduledTask> callback(final Runnable task) {
-        return callback(task, null);
-    }
-
-    private Consumer<ScheduledTask> callback(final Runnable task, final Runnable failedCleanup) {
-        Runnable checkedTask = Objects.requireNonNull(task, "task");
-
-        return scheduled -> {
-            try {
-                checkedTask.run();
-            } catch (Throwable throwable) {
-                scheduled.cancel();
-                tasks.remove(scheduled);
-
-                if (failedCleanup != null) {
-                    failedCleanup.run();
-                }
-
-                owner.getLogger().log(Level.SEVERE, "Scheduled task failed", throwable);
-            } finally {
-                if (!scheduled.isRepeatingTask()) {
-                    tasks.remove(scheduled);
-                }
-            }
-        };
-    }
-
-    private Runnable retiredCallback(final Runnable retired, final AtomicReference<ScheduledTask> reference) {
-        return () -> {
-            try {
-                if (retired != null) {
-                    retired.run();
-                }
-            } catch (Throwable throwable) {
-                owner.getLogger().log(Level.SEVERE, "Entity retired callback failed", throwable);
-            } finally {
-                ScheduledTask scheduled = reference.get();
-
-                if (scheduled != null) {
-                    tasks.remove(scheduled);
-                }
-            }
-        };
-    }
-
-    private Optional<VexTask> trackEntity(
-        final ScheduledTask scheduled,
-        final AtomicReference<ScheduledTask> reference
-    ) {
-        if (scheduled == null) {
-            return Optional.empty();
-        }
-
-        reference.set(scheduled);
-
-        return Optional.of(track(scheduled));
-    }
-
-    private VexTask track(final ScheduledTask scheduled) {
-        ScheduledVexTask task = new ScheduledVexTask(scheduled, tasks::remove);
-
-        tasks.put(scheduled, task);
-
-        // Closing may race with the scheduler returning a newly registered handle.
-        if (closed.get()) {
-            task.cancel();
-        }
-
-        // Async tasks may finish before the scheduler returns their handle
-        if (task.isFinished() || task.isCancelled()) {
-            tasks.remove(scheduled);
-        }
-
-        return task;
     }
 
     private Location requireLocation(final Location location) {
@@ -350,5 +280,68 @@ public final class VexScheduleService implements ScheduleService, AutoCloseable 
         }
 
         return checked;
+    }
+
+    private final class TaskCallback implements Consumer<ScheduledTask> {
+
+        private final Runnable action;
+        private final Runnable retired;
+        private volatile ScheduledTask registered;
+        private volatile boolean finished;
+
+        private TaskCallback(final Runnable action, final Runnable retired) {
+            this.action = Objects.requireNonNull(action, "task");
+            this.retired = retired;
+        }
+
+        @Override
+        public void accept(final ScheduledTask scheduled) {
+            try {
+                action.run();
+            } catch (Throwable failure) {
+                scheduled.cancel();
+                if (scheduled.isRepeatingTask()) {
+                    retire();
+                }
+                owner.getLogger().log(Level.SEVERE, "Scheduled task failed", failure);
+            } finally {
+                if (!scheduled.isRepeatingTask()) {
+                    finish();
+                }
+            }
+        }
+
+        private void retire() {
+            try {
+                if (retired != null) {
+                    retired.run();
+                }
+            } catch (Throwable failure) {
+                owner.getLogger().log(Level.SEVERE, "Entity retired callback failed", failure);
+            } finally {
+                finish();
+            }
+        }
+
+        private void finish() {
+            finished = true;
+            var handle = registered;
+            if (handle != null) {
+                tasks.remove(handle);
+            }
+        }
+
+        private VexTask track(final ScheduledTask scheduled) {
+            var handle = new ScheduledVexTask(scheduled, tasks::remove);
+            registered = scheduled;
+            tasks.put(scheduled, handle);
+            if (closed.get()) {
+                handle.cancel();
+            } else if (finished || handle.isFinished() || handle.isCancelled()) {
+                // A callback can return before the platform marks its handle as finished.
+                tasks.remove(scheduled);
+            }
+            return handle;
+        }
     }
 }

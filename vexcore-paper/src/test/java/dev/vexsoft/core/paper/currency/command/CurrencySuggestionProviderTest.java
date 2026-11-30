@@ -38,7 +38,7 @@ public final class CurrencySuggestionProviderTest {
         isles.registerQueuedServices();
         essentials.registerQueuedServices();
         var essence = isles.require(CurrencyRegistry.class).register(CurrencyDefinition.builder(
-            CurrencyKey.of("vexisles", "arkie_tumblebud_essence")).build());
+            CurrencyKey.of("vexisles", "dungeon_essence")).build());
         essentials.require(CurrencyRegistry.class).register(CurrencyDefinition.builder(
             CurrencyKey.of("vexessentials", "quest_tokens")).build());
         assertThrows(IllegalStateException.class,
@@ -47,7 +47,7 @@ public final class CurrencySuggestionProviderTest {
         core.register(CurrencyRegistry.class, VexCurrencyRegistry.class);
         core.registerQueuedServices();
         var suggestions = VexClassFactory.create(CurrencySuggestionProvider.class, core, "Command suggestion");
-        assertEquals(List.of("arkie_tumblebud_essence", "quest_tokens"), suggestions
+        assertEquals(List.of("dungeon_essence", "quest_tokens"), suggestions
             .suggest(null, new SuggestionsBuilder("", 0)).join().getList().stream()
             .map(suggestion -> suggestion.getText()).toList());
         assertSame(essence, core.require(CurrencyRegistry.class).require(essence.getKey()));

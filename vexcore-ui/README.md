@@ -129,7 +129,7 @@ caller-owned content, and a footer. `Layout.compact(560, 176)` reserves the exis
 18-pixel tab row, 176-pixel content area, and 18-pixel footer within a 560 by 259 logical-pixel frame,
 including renderer padding. This is a compact layout profile, not a general VexUI canvas limit.
 
-The header separates `sections` (for example Equipment / Arkies / Combat) from the page's `tabs`.
+The header separates `sections` (for example Equipment / Professions / Combat) from the page's `tabs`.
 Equal flexible header sides center section navigation independently of title and Back/Close widths.
 Back uses the existing session navigation and a 66-pixel control with centered text; Close and Back
 can be disabled independently. Views supply localized labels, availability, action IDs, and click sounds.
@@ -274,7 +274,7 @@ in its plugin JAR, then register it in the plugin's owner-scoped service lifecyc
 
 ```java
 var registration = ui.registerModelAssets(VexUIModelAssets.read(manifestStream));
-var icon = ui.findModelIcon(Key.key("plugin:arkie"), 32, Component.empty()).orElseThrow();
+var icon = ui.findModelIcon(Key.key("plugin:blueprint"), 32, Component.empty()).orElseThrow();
 ```
 
 The icon is a `VexUITexture` and works in panels, buttons, rows and grids. Close the registration with its owner;

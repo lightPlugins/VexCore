@@ -24,6 +24,7 @@ public final class MobDamagedEvent extends Event {
     @Getter
     private final double height;
     private final double hitDamage;
+    // Event consumers receive the actual attacking Bukkit entity.
     private final @Nullable Entity attacker;
 
     /** Creates a hit notification using the health lost as the available damage value. */

@@ -24,7 +24,10 @@ import org.bukkit.event.player.PlayerRecipeBookSettingsChangeEvent;
 import org.bukkit.inventory.CraftingInventory;
 
 /** Blocks all transfers of crafting shortcut items and routes their clicks to the owning action. */
-@Dependencies({CraftingShortcutService.class, ScheduleService.class})
+@Dependencies({
+    CraftingShortcutService.class,
+    ScheduleService.class
+})
 public final class CraftingShortcutListener implements Listener {
 
     private final CraftingShortcutService shortcuts;

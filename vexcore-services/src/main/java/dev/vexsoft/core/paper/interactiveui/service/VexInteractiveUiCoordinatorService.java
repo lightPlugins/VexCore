@@ -22,7 +22,10 @@ import java.util.logging.Logger;
 import org.bukkit.entity.Player;
 
 /** Owns exclusive viewer controls, ordered input delivery, incremental rendering, and presentation restoration. */
-@Dependencies({InteractiveUiPacketAdapterService.class, ScheduleService.class})
+@Dependencies({
+    InteractiveUiPacketAdapterService.class,
+    ScheduleService.class
+})
 public final class VexInteractiveUiCoordinatorService implements InteractiveUiCoordinatorService, AutoCloseable {
 
     private final InteractiveUiPacketAdapterService packets;

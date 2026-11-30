@@ -14,7 +14,10 @@ import java.util.Objects;
 import org.bukkit.entity.Player;
 
 /** Creates dialog builders and closes dialogs belonging to the current service owner. */
-@Dependencies({DialogCoordinatorService.class, ScheduleService.class})
+@Dependencies({
+    DialogCoordinatorService.class,
+    ScheduleService.class
+})
 public final class VexDialogService implements DialogService, AutoCloseable {
 
     private final ServiceOwner owner;

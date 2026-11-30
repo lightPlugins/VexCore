@@ -32,6 +32,26 @@ import org.junit.jupiter.api.Test;
 final class VexInventorySuspensionTest {
 
     @Test
+    void cancelledReplacementPreservesViewAndForeignWindowsStayOpen() throws Exception {
+        try (var fixture = new Fixture()) {
+            var first = new View("test:first");
+            fixture.service.openRoot(fixture.player, first);
+            fixture.cancelOpen = true;
+            fixture.service.open(fixture.player, new View("test:cancelled"));
+            assertSame(first, fixture.service.getCurrentView(fixture.id).orElseThrow());
+            assertEquals(0, first.closes);
+            assertTrue(fixture.service.getSession(fixture.id).getHistory().isEmpty());
+            fixture.top = fixture.inventory(null, 27, InventoryType.CHEST);
+            var foreign = fixture.top;
+            fixture.service.refresh(fixture.player);
+            fixture.service.close(fixture.player);
+            assertSame(foreign, fixture.top);
+            assertEquals(1, first.closes);
+            assertTrue(fixture.service.getCurrentView(fixture.id).isEmpty());
+        }
+    }
+
+    @Test
     void failedMenuSnapshotsDoNotCloseTheCurrentViewOrDuplicateItsHistory() throws Exception {
         try (var fixture = new Fixture()) {
             var first = new View("test:first");
@@ -168,6 +188,7 @@ final class VexInventorySuspensionTest {
         private final Object previousServer;
         private final VexInventoryService service;
         private Inventory top = inventory(null, 5, InventoryType.CRAFTING);
+        private boolean cancelOpen;
         private int opens;
         private final org.bukkit.inventory.InventoryView nativeView = proxy(org.bukkit.inventory.InventoryView.class,
             (object, method, arguments) -> switch (method.getName()) {
@@ -179,6 +200,9 @@ final class VexInventorySuspensionTest {
             case "getUniqueId" -> id;
             case "getOpenInventory" -> nativeView;
             case "openInventory" -> {
+                if (cancelOpen) {
+                    yield null;
+                }
                 closeNative();
                 top = (Inventory) arguments[0];
                 opens++;

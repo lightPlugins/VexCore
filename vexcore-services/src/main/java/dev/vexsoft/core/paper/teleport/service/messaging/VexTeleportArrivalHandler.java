@@ -16,7 +16,10 @@ import dev.vexsoft.core.paper.teleport.service.TeleportCoordinatorService;
 import java.util.Objects;
 
 /** Rejects legacy arrivals without applying their destination to a newer player session. */
-@Dependencies({TeleportCoordinatorService.class, MessagingService.class})
+@Dependencies({
+    TeleportCoordinatorService.class,
+    MessagingService.class
+})
 public final class VexTeleportArrivalHandler implements MessageHandler<TeleportArrival> {
 
     private final TeleportCoordinatorService teleports;

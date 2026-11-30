@@ -22,7 +22,11 @@ import java.util.Objects;
 import net.kyori.adventure.text.Component;
 
 /** Adds XP to a configured level instance through the common reward pipeline. */
-@Dependencies({LevelInstanceService.class, ExpressionService.class, LocalizationService.class})
+@Dependencies({
+    LevelInstanceService.class,
+    ExpressionService.class,
+    LocalizationService.class
+})
 public final class LevelExperienceReward implements Reward {
 
     private final LevelInstanceService levels;

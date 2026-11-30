@@ -5,12 +5,50 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.vexsoft.core.api.service.registry.ServiceOwner;
+import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.paper.packets.display.FakeDisplayHandle;
+import dev.vexsoft.core.paper.packets.display.FakeDisplayKind;
+import dev.vexsoft.core.paper.packets.display.FakePassengerMount;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.UUID;
+import org.bukkit.entity.Player;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Exercises client replacement and packet ordering independently for each viewer. */
 public final class VirtualPassengerStateTest {
+
+    @Test
+    void removingTheLastDisplaySendsAnEmptyMountAndReleasesTheEntry() throws Exception {
+        var id = UUID.randomUUID();
+        ServiceOwner owner = () -> "test";
+        var packets = new ArrayList<Object>();
+        var adapter = Proxy.newProxyInstance(DisplayPacketAdapterService.class.getClassLoader(),
+            new Class<?>[]{DisplayPacketAdapterService.class}, (obj, method, args) -> {
+                if (method.getName().equals("setPassengers")) {
+                    packets.add(args[2]);
+                }
+                return null;
+            });
+        var registry = (VexServiceRegistry) Proxy.newProxyInstance(VexServiceRegistry.class.getClassLoader(),
+            new Class<?>[]{VexServiceRegistry.class}, (obj, method, args) -> method.getName().equals("getOwner") ? owner : adapter);
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+            (obj, method, args) -> id);
+        var service = new VexDisplayPassengerPacketService(registry);
+        var handle = new FakeDisplayHandle(owner, id, 90, UUID.randomUUID(), FakeDisplayKind.ITEM);
+        for (int vehicle = 1; vehicle <= 50; vehicle++) {
+            service.addFakePassenger(player, vehicle, FakePassengerMount.of(handle));
+            service.removeFakePassenger(player, vehicle, handle);
+        }
+        var mounts = VexDisplayPassengerPacketService.class.getDeclaredField("mounts");
+        mounts.setAccessible(true);
+        assertTrue(((Map<?, ?>) mounts.get(service)).isEmpty());
+        assertEquals(100, packets.size());
+        assertEquals(List.of(), packets.getLast());
+    }
 
     @Test
     void replacementPivotRestoresMountEvenWhenServerPivotDidNotChange() {

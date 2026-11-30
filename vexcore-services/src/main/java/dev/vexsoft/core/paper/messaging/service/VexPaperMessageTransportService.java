@@ -23,7 +23,11 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.jspecify.annotations.NonNull;
 
 /** Exchanges encoded messages with Velocity through Paper's plugin messaging channels. */
-@Dependencies({MessageCodecService.class, PlayerDataStoreService.class, ConfigurationService.class})
+@Dependencies({
+    MessageCodecService.class,
+    PlayerDataStoreService.class,
+    ConfigurationService.class
+})
 public final class VexPaperMessageTransportService implements MessageTransportService, PluginMessageListener,
     AutoCloseable {
 

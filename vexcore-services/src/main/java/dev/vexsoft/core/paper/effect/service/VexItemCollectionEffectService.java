@@ -28,7 +28,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 /** Shared finite collection flights; one timer per viewer, bounded admission, region checks and packet-only displays. */
-@Dependencies({ItemDisplayPacketService.class, ScheduleService.class})
+@Dependencies({
+    ItemDisplayPacketService.class,
+    ScheduleService.class
+})
 public final class VexItemCollectionEffectService implements ItemCollectionEffectService, AutoCloseable {
 
     private static final int PER_PLAYER = 1024;

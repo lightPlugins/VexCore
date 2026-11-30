@@ -20,7 +20,11 @@ import org.bukkit.entity.Player;
 
 /** Player language commands below the shared VexCore root. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({LanguageService.class, PlayerService.class, SendMessageService.class})
+@Dependencies({
+    LanguageService.class,
+    PlayerService.class,
+    SendMessageService.class
+})
 public final class VexCoreLanguageCommand {
 
     private final LanguageService languages;

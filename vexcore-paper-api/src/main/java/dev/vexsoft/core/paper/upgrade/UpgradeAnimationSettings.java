@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Bounded tick timings and event sound sequences shared by Arkie and item upgrade rituals. */
+/** Bounded tick timings and event sound sequences for upgrade rituals. */
 public record UpgradeAnimationSettings(
     int chargeTicks, int holdTicks, int finishTicks, int resolutionTimeoutTicks,
     Map<String, List<UpgradeAnimationSound>> sounds, double instantSuccessChance, List<UpgradeAnimationPacing> pacing,

@@ -18,7 +18,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 /** Tracks pending proxy pings and completes them when responses arrive or requests expire. */
-@Dependencies({ScheduleService.class, SendMessageService.class})
+@Dependencies({
+    ScheduleService.class,
+    SendMessageService.class
+})
 public final class VexProxyPingService implements ProxyPingService, AutoCloseable {
 
     private static final long TIMEOUT_TICKS = 100L;

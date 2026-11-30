@@ -14,7 +14,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Server;
 
 /** Samples server tick performance and exposes the latest calculated snapshot. */
-@Dependencies({PlatformService.class, ScheduleService.class})
+@Dependencies({
+    PlatformService.class,
+    ScheduleService.class
+})
 public final class VexServerPerformanceService implements ServerPerformanceService, AutoCloseable {
 
     private static final int SAMPLE_INTERVAL_TICKS = 5;

@@ -14,7 +14,11 @@ import java.util.logging.Logger;
 
 /** General VexCore administration commands. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({LanguageService.class, SendMessageService.class, ThemeColorService.class})
+@Dependencies({
+    LanguageService.class,
+    SendMessageService.class,
+    ThemeColorService.class
+})
 public final class VexCoreCommand {
 
     private final LanguageService languages;

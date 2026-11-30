@@ -50,7 +50,11 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.Plugin;
 
 /** Region-safe range activation and population runtime for mob spawner points. */
-@Dependencies({MobRegistryCoordinatorService.class, MobRuntimeCoordinatorService.class, ScheduleService.class})
+@Dependencies({
+    MobRegistryCoordinatorService.class,
+    MobRuntimeCoordinatorService.class,
+    ScheduleService.class
+})
 public final class VexMobSpawnerRuntimeCoordinatorService implements MobSpawnerRuntimeCoordinatorService, Listener,
     AutoCloseable {
 

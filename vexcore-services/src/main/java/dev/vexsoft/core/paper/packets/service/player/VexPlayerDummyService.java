@@ -20,7 +20,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /** Manages owner-bound player dummies, including their skins, equipment, and animation tasks. */
-@Dependencies({DisplayPacketAdapterService.class, SkinService.class, ScheduleService.class})
+@Dependencies({
+    DisplayPacketAdapterService.class,
+    SkinService.class,
+    ScheduleService.class
+})
 public final class VexPlayerDummyService implements PlayerDummyService, AutoCloseable {
 
     private final ServiceOwner owner;

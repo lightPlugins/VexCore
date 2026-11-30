@@ -119,7 +119,10 @@ public final class VexUIUnicodeFont {
         }
         String texture = "vexui/unicode/page_" + page + ".png";
         Path file = root.resolve("assets/vexcore/textures/" + texture);
-        Files.createDirectories(file.getParent());
+        var parent = file.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         ImageIO.write(atlas, "PNG", file.toFile());
         var provider = json.createObjectNode().put("type", "bitmap").put("file", "vexcore:" + texture)
             .put("height", 8).put("ascent", 7);

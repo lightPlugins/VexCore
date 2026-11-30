@@ -35,7 +35,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Default sequential claim runtime shared by progression plugins. */
-@Dependencies({RequirementService.class, CostService.class, RewardService.class})
+@Dependencies({
+    RequirementService.class,
+    CostService.class,
+    RewardService.class
+})
 public final class VexLevelClaimService implements LevelClaimService {
 
     private final RequirementService requirements;

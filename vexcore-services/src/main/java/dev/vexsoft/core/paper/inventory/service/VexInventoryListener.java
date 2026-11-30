@@ -21,7 +21,10 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-@Dependencies({InventoryService.class, ScheduleService.class})
+@Dependencies({
+    InventoryService.class,
+    ScheduleService.class
+})
 public final class VexInventoryListener implements Listener {
 
     private final VexInventoryService inventories;

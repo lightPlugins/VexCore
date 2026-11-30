@@ -21,7 +21,11 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 /** One shared feed per viewer, with tasks only while notifications are pending or visible. */
-@Dependencies({ScreenUiService.class, ScheduleService.class, LocalizationService.class})
+@Dependencies({
+    ScreenUiService.class,
+    ScheduleService.class,
+    LocalizationService.class
+})
 public final class VexRewardToastService implements RewardToastService, AutoCloseable {
 
     private final ScreenUiService screens;

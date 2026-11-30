@@ -51,7 +51,7 @@ public final class VexComponentDataTest {
 
     @Test
     public void validatesNativeCooldownsInTicksWithAnOptionalSharedGroup() {
-        var group = new NamespacedKey("isles", "arkie-capsule");
+        var group = new NamespacedKey("isles", "quest-token");
         var cooldown = new VexUseCooldown(200, group);
 
         assertEquals(cooldown, VexComponentData.USE_COOLDOWN.normalize(cooldown));

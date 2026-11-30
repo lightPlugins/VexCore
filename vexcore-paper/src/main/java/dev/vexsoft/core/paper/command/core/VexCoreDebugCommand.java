@@ -21,7 +21,12 @@ import org.bukkit.entity.Player;
 
 /** Debug and diagnostics commands below the shared VexCore root. */
 @CommandRoot(name = "vexcore", description = "Manages VexCore")
-@Dependencies({SendMessageService.class, MessagingService.class, ProxyPingService.class, PerformanceBossBarService.class})
+@Dependencies({
+    SendMessageService.class,
+    MessagingService.class,
+    ProxyPingService.class,
+    PerformanceBossBarService.class
+})
 public final class VexCoreDebugCommand {
 
     private final SendMessageService messages;

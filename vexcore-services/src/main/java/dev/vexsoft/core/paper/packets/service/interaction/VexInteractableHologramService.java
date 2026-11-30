@@ -23,7 +23,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 /** Backward-compatible text-hologram facade composed from generic virtual display services. */
-@Dependencies({TextDisplayPacketService.class, InteractionPacketService.class})
+@Dependencies({
+    TextDisplayPacketService.class,
+    InteractionPacketService.class
+})
 public final class VexInteractableHologramService implements InteractableHologramService, AutoCloseable {
 
     private final ServiceOwner owner;

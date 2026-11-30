@@ -23,7 +23,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /** Minimum-value {@code stats} requirement backed by the shared stat system. */
-@Dependencies({ExpressionService.class, StatRegistry.class, StatLocalizationService.class})
+@Dependencies({
+    ExpressionService.class,
+    StatRegistry.class,
+    StatLocalizationService.class
+})
 public final class StatRequirement implements Requirement {
 
     private final ExpressionService expressions;

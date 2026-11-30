@@ -17,7 +17,12 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 /** Plays committed pickup feedback and resolves the consuming plugin's reward translations and model icons. */
-@Dependencies({RewardService.class, RewardToastService.class, VexUIService.class, ScheduleService.class})
+@Dependencies({
+    RewardService.class,
+    RewardToastService.class,
+    VexUIService.class,
+    ScheduleService.class
+})
 public final class VexRewardNotificationService implements RewardNotificationService, AutoCloseable {
 
     private final AutoCloseable subscription;

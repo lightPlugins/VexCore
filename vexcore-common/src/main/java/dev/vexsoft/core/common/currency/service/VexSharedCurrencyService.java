@@ -25,7 +25,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Uses shared profile documents and CAS writes without putting shared balances in personal snapshots. */
-@Dependencies({ProfileStorageService.class, CurrencyRegistryCoordinatorService.class})
+@Dependencies({
+    ProfileStorageService.class,
+    CurrencyRegistryCoordinatorService.class
+})
 public final class VexSharedCurrencyService implements SharedCurrencyService {
 
     private final ProfileStorageService storage;

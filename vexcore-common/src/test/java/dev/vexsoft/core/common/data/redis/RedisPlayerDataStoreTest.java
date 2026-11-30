@@ -160,6 +160,8 @@ class RedisPlayerDataStoreTest {
         first.checkpoint().join();
         inspection.sync().del(root + "epoch");
         var recovered = backend();
+        assertEquals(2, recovered.loadGlobalData("test", "recreated").join().orElseThrow().revision());
+        assertTrue(recovered.compareAndSetGlobalData("test", "recreated", 1, "3").join().isEmpty());
         assertEquals("2", recovered.loadGlobalData("test", "recreated").join().orElseThrow().value());
         assertTrue(recovered.loadGlobalData("test", "deleted").join().isEmpty());
         assertEquals("1", recovered.loadGlobalData("test", "untouched").join().orElseThrow().value());

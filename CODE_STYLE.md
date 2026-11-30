@@ -6,6 +6,7 @@ These conventions apply to production code, tests, and Java resource-pack tools.
 ## Layout
 
 - Use four spaces for indentation and continuation lines, never tabs.
+- In `@Dependencies` lists with multiple services, put each service on its own indented line between `@Dependencies({` and `})`.
 - Keep one statement per line and always use braces for conditions and loops.
 - Separate methods and logical steps with a blank line. Avoid decorative separators.
 - Keep short calls together. Wrap long argument lists with one argument per line and long chains at method calls.

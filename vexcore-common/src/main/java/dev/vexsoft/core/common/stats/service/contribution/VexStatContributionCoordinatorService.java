@@ -26,7 +26,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Default snapshot-based runtime stat contribution coordinator. */
-@Dependencies({PlayerDataCoordinatorService.class, StatRegistryCoordinatorService.class})
+@Dependencies({
+    PlayerDataCoordinatorService.class,
+    StatRegistryCoordinatorService.class
+})
 public final class VexStatContributionCoordinatorService implements StatContributionCoordinatorService, AutoCloseable {
 
     private final PlayerDataCoordinatorService players;

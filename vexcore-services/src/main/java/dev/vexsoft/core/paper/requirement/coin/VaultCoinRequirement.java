@@ -17,7 +17,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /** Vault-backed minimum-balance {@code coins} requirement. */
-@Dependencies({ExpressionService.class, EconomyService.class})
+@Dependencies({
+    ExpressionService.class,
+    EconomyService.class
+})
 public final class VaultCoinRequirement implements Requirement {
 
     private final ExpressionService expressions;

@@ -150,7 +150,7 @@ public final class VexJoinPreparationService implements JoinPreparationService {
 
     private LinkedHashMap<UUID, Request> decode(final String value) {
         try {
-            return mapper.readValue(value, new TypeReference<>() {});
+            return mapper.readValue(value, new TypeReference<>() { });
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot decode join preparation", failure);
         }

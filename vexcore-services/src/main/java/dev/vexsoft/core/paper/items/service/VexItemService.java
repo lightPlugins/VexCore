@@ -14,7 +14,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Creates item builders and resolves stable item identities through the configured component adapter. */
-@Dependencies({ItemComponentAdapterService.class, FakeItemMetaService.class})
+@Dependencies({
+    ItemComponentAdapterService.class,
+    FakeItemMetaService.class
+})
 public final class VexItemService implements ItemService {
 
     private final ItemComponentAdapterService components;

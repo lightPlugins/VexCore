@@ -34,7 +34,11 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 
 /** Persistent {@code currencies} action reward backed by the player's currency container. */
-@Dependencies({ExpressionService.class, CurrencyRegistry.class, CurrencyLocalizationService.class})
+@Dependencies({
+    ExpressionService.class,
+    CurrencyRegistry.class,
+    CurrencyLocalizationService.class
+})
 public final class CurrencyReward implements Reward {
 
     private final ExpressionService expressions;

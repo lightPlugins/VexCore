@@ -24,7 +24,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Shared namespace resolver and transactional inventory-to-private-drop delivery. */
-@Dependencies({ScheduleService.class, ProfileSessionService.class})
+@Dependencies({
+    ScheduleService.class,
+    ProfileSessionService.class
+})
 public final class VexRewardItemService implements RewardItemService {
 
     private final Map<String, RewardItemProvider> providers = new ConcurrentHashMap<>();

@@ -17,7 +17,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /** Default cached network-wide player identity index. */
-@Dependencies({PlayerDataStoreService.class, CacheService.class})
+@Dependencies({
+    PlayerDataStoreService.class,
+    CacheService.class
+})
 public final class VexPlayerIdentityService implements PlayerIdentityService, AutoCloseable {
 
     private final PlayerIdentityStore store;

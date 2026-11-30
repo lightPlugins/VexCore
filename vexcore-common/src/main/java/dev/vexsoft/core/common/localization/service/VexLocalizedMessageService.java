@@ -16,7 +16,10 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 
 /** Default platform-neutral localized-message sender. */
-@Dependencies({LocalizationService.class, PlaceholderService.class})
+@Dependencies({
+    LocalizationService.class,
+    PlaceholderService.class
+})
 public final class VexLocalizedMessageService implements LocalizedMessageService {
 
     private final LocalizationService localization;
