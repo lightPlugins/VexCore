@@ -38,6 +38,35 @@ import org.junit.jupiter.api.Test;
 class VexAdmissionServiceTest {
 
     @Test
+    void serverOnlyAdmissionRequiresOnlinePresenceAndNeverSuppliesAPosition() {
+        try (var storage = new Storage()) {
+            var service = new VexAdmissionService(storage);
+            var server = new ServerId("smp");
+            var pool = new AdmissionPool("smp", "", List.of(AdmissionEndpoint.serverOnly(server, 1, 1)),
+                32, 30000, 10000);
+            service.configure(pool, 1).join();
+            var id = UUID.randomUUID();
+            var player = UUID.randomUUID();
+            assertThrows(java.util.concurrent.CompletionException.class,
+                () -> service.enqueueOnline(id, player, "lobby", "smp").join());
+            service.heartbeat(new BackendPresence(server, UUID.randomUUID(), Set.of(), Set.of(), "", true, 0)).join();
+            assertEquals(Map.of("smp", 0), service.onlinePlayers(pool).join());
+            var status = service.enqueueOnline(id, player, "lobby", "smp").join();
+            assertEquals(AdmissionStage.RESERVED, status.stage());
+            assertEquals(null, status.destination());
+            assertEquals(server, status.server());
+            var next = service.enqueueOnline(UUID.randomUUID(), UUID.randomUUID(), "lobby", "smp").join();
+            assertEquals(AdmissionStage.WAITING, next.stage());
+            var admission = new AdmissionReference(id, player, "smp", server, status.reservationId());
+            assertTrue(service.begin(admission).join());
+            assertTrue(service.validate(admission, null).join());
+            assertFalse(service.validate(admission, new ServerPosition(server, WorldKey.parse("test:spawn"),
+                0, 80, 0, 0, 0)).join());
+            service.finish(admission, true).join();
+        }
+    }
+
+    @Test
     void gardenPreparationIsClaimedOnceAndLateResultsCannotReviveCancelledRequests() {
         try (var storage = new Storage()) {
             var lobby = new VexJoinPreparationService(storage);

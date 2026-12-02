@@ -5,11 +5,13 @@ import dev.vexsoft.core.api.network.admission.AdmissionPool;
 import dev.vexsoft.core.api.network.admission.AdmissionStage;
 import dev.vexsoft.core.api.network.admission.AdmissionStatus;
 import dev.vexsoft.core.api.network.admission.BackendPresence;
+import dev.vexsoft.core.api.network.ServerId;
 import dev.vexsoft.core.api.world.ServerPosition;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Detached admission document; all changes are committed through Core's existing revision fencing. */
@@ -34,7 +36,14 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
             if (entry.expiresAt() <= now || !pools.containsKey(entry.pool())) {
                 continue;
             }
-            var target = entry.destination() == null ? null : backends.get(entry.destination().server().value());
+            if (entry.requireOnline() && (entry.stage() == AdmissionStage.WAITING || entry.stage() == AdmissionStage.RESERVED)) {
+                var policy = pools.get(entry.pool()).pool();
+                if (policy.endpoints().stream().noneMatch(endpoint ->
+                    available(policy, endpoint, backends.get(endpoint.server().value()), now))) {
+                    continue;
+                }
+            }
+            var target = entry.server() == null ? null : backends.get(entry.server().value());
             if (entry.stage() == AdmissionStage.ARRIVED && target != null && target.players().contains(entry.player())) {
                 continue;
             }
@@ -52,10 +61,10 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
         var transferringByServer = new LinkedHashMap<String, Integer>();
         backends.forEach((server, backend) -> occupiedByServer.put(server, backend.players().size()));
         for (var assigned : requests.values()) {
-            if (assigned.destination() == null) {
+            if (assigned.server() == null) {
                 continue;
             }
-            String server = assigned.destination().server().value();
+            String server = assigned.server().value();
             var backend = backends.get(server);
             if (backend != null && !backend.players().contains(assigned.player())) {
                 occupiedByServer.merge(server, 1, Integer::sum);
@@ -72,7 +81,7 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
             AdmissionEndpoint best = null;
             int bestPlayers = Integer.MAX_VALUE;
             for (var endpoint : pool.endpoints()) {
-                String server = endpoint.destination().server().value();
+                String server = endpoint.server().value();
                 var presence = backends.get(server);
                 if (server.equals(entry.source()) || !available(pool, endpoint, presence, now)) {
                     continue;
@@ -81,15 +90,15 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
                 int transferring = transferringByServer.getOrDefault(server, 0);
                 if (occupied < endpoint.maximumPlayers() && transferring < endpoint.maximumTransfers()
                     && (best == null || occupied < bestPlayers
-                        || occupied == bestPlayers && server.compareTo(best.destination().server().value()) < 0)) {
+                        || occupied == bestPlayers && server.compareTo(best.server().value()) < 0)) {
                     best = endpoint;
                     bestPlayers = occupied;
                 }
             }
             if (best != null) {
-                var presence = backends.get(best.destination().server().value());
-                result.put(entry.id(), entry.assigned(best.destination(), presence.instance()));
-                String selected = best.destination().server().value();
+                var presence = backends.get(best.server().value());
+                result.put(entry.id(), entry.assigned(best, presence.instance()));
+                String selected = best.server().value();
                 if (!presence.players().contains(entry.player())) {
                     occupiedByServer.merge(selected, 1, Integer::sum);
                 }
@@ -101,18 +110,19 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
 
     boolean valid(final Entry entry, final Map<String, BackendPresence> backends, final long now) {
         Policy policy = pools.get(entry.pool());
-        if (policy == null || entry.destination() == null || entry.expiresAt() <= now) {
+        if (policy == null || entry.server() == null || entry.expiresAt() <= now) {
             return false;
         }
-        return policy.pool().endpoints().stream().filter(endpoint -> endpoint.destination().equals(entry.destination()))
+        return policy.pool().endpoints().stream().filter(endpoint -> endpoint.server().equals(entry.server())
+            && Objects.equals(endpoint.destination(), entry.destination()))
             .anyMatch(endpoint -> {
-                var backend = backends.get(endpoint.destination().server().value());
+                var backend = backends.get(endpoint.server().value());
                 return available(policy.pool(), endpoint, backend, now) && backend.instance().equals(entry.instance());
             });
     }
 
     long validUntil(final Entry entry, final Map<String, BackendPresence> backends) {
-        var backend = backends.get(entry.destination().server().value());
+        var backend = backends.get(entry.server().value());
         long heartbeatDeadline = backend.observedAt() + pools.get(entry.pool()).pool().heartbeatMaxAgeMillis();
         return Math.min(entry.expiresAt(), heartbeatDeadline);
     }
@@ -125,16 +135,16 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
         int position = entry.stage() == AdmissionStage.WAITING ? 1 + (int) requests.values().stream()
             .filter(other -> other.pool().equals(entry.pool()) && other.stage() == AdmissionStage.WAITING
                 && other.sequence() < entry.sequence()).count() : 0;
-        return new AdmissionStatus(id, entry.stage(), position, entry.destination(), entry.expiresAt(), entry.reservation());
+        return new AdmissionStatus(id, entry.stage(), position, entry.destination(), entry.expiresAt(), entry.reservation(), entry.server());
     }
 
-    private static boolean available(
+    static boolean available(
         final AdmissionPool pool, final AdmissionEndpoint endpoint, final BackendPresence backend, final long now
     ) {
         return backend != null && backend.available() && backend.observedAt() <= now
             && now - backend.observedAt() < pool.heartbeatMaxAgeMillis()
             && backend.profileDomain().equals(pool.profileDomain())
-            && backend.worlds().contains(endpoint.destination().world().asString());
+            && (endpoint.destination() == null || backend.worlds().contains(endpoint.destination().world().asString()));
     }
 
     record Policy(long revision, AdmissionPool pool) {
@@ -142,27 +152,33 @@ record AdmissionState(long nextSequence, Map<String, Policy> pools, Map<UUID, En
 
     record Entry(
         UUID id, UUID player, String source, String pool, long sequence, AdmissionStage stage,
-        ServerPosition destination, UUID instance, UUID reservation, long expiresAt
+        ServerPosition destination, UUID instance, UUID reservation, long expiresAt, ServerId server, boolean requireOnline
     ) {
 
-        Entry queued() {
-            return new Entry(id, player, source, pool, sequence, AdmissionStage.WAITING, null, null, null, expiresAt);
+        Entry {
+            if (server == null && destination != null) {
+                server = destination.server();
+            }
         }
 
-        Entry assigned(final ServerPosition target, final UUID backendInstance) {
-            return new Entry(id, player, source, pool, sequence, AdmissionStage.RESERVED, target, backendInstance, UUID.randomUUID(), expiresAt);
+        Entry queued() {
+            return new Entry(id, player, source, pool, sequence, AdmissionStage.WAITING, null, null, null, expiresAt, null, requireOnline);
+        }
+
+        Entry assigned(final AdmissionEndpoint target, final UUID backendInstance) {
+            return new Entry(id, player, source, pool, sequence, AdmissionStage.RESERVED, target.destination(), backendInstance, UUID.randomUUID(), expiresAt, target.server(), requireOnline);
         }
 
         Entry renew(final long expiry) {
-            return new Entry(id, player, source, pool, sequence, stage, destination, instance, reservation, expiry);
+            return new Entry(id, player, source, pool, sequence, stage, destination, instance, reservation, expiry, server, requireOnline);
         }
 
         Entry transferring(final long expiry) {
-            return new Entry(id, player, source, pool, sequence, AdmissionStage.TRANSFERRING, destination, instance, reservation, expiry);
+            return new Entry(id, player, source, pool, sequence, AdmissionStage.TRANSFERRING, destination, instance, reservation, expiry, server, requireOnline);
         }
 
         Entry arrived(final long expiry) {
-            return new Entry(id, player, source, pool, sequence, AdmissionStage.ARRIVED, destination, instance, reservation, expiry);
+            return new Entry(id, player, source, pool, sequence, AdmissionStage.ARRIVED, destination, instance, reservation, expiry, server, requireOnline);
         }
     }
 }

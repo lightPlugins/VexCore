@@ -17,6 +17,9 @@ public interface TeleportCoordinatorService extends VexService {
     /** Starts a local or cross-server teleport. */
     CompletableFuture<TeleportResult> teleport(VexPlayer player, ServerPosition destination);
 
+    /** Connects to the reserved backend and leaves its native login position intact. */
+    CompletableFuture<TeleportResult> connect(VexPlayer player, TransferOptions options);
+
     /** Starts an admitted transfer with its explicitly supplied profile policy and loading presentation. */
     CompletableFuture<TeleportResult> teleport(VexPlayer player, ServerPosition destination, TransferOptions options);
 

@@ -16,6 +16,7 @@ import dev.vexsoft.core.api.service.network.AdmissionService;
 import dev.vexsoft.core.api.service.player.profile.ProfileStorageService;
 import dev.vexsoft.core.api.service.registry.Dependencies;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
+import dev.vexsoft.core.api.world.ServerPosition;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -67,6 +68,25 @@ public final class VexAdmissionService implements AdmissionService {
     }
 
     @Override
+    public CompletableFuture<Map<String, Integer>> onlinePlayers(final AdmissionPool pool) {
+        var endpoints = pool.endpoints();
+        var keys = endpoints.stream().map(endpoint -> key("backend:" + endpoint.server().value())).toList();
+        return storage.databaseTime().thenCompose(now -> storage.load(keys).thenApply(documents -> {
+            var counts = new LinkedHashMap<String, Integer>();
+            for (var endpoint : endpoints) {
+                var document = documents.get(key("backend:" + endpoint.server().value()));
+                if (document != null) {
+                    var presence = decode(document.value(), BackendPresence.class);
+                    if (AdmissionState.available(pool, endpoint, presence, now)) {
+                        counts.put(endpoint.server().value(), presence.players().size());
+                    }
+                }
+            }
+            return Map.copyOf(counts);
+        }));
+    }
+
+    @Override
     public CompletableFuture<Void> heartbeat(final BackendPresence presence) {
         return heartbeat(presence, 0);
     }
@@ -75,6 +95,18 @@ public final class VexAdmissionService implements AdmissionService {
     public CompletableFuture<AdmissionStatus> enqueue(
         final UUID requestId, final UUID playerId, final String sourceServer, final String pool
     ) {
+        return enqueue(requestId, playerId, sourceServer, pool, false);
+    }
+
+    @Override
+    public CompletableFuture<AdmissionStatus> enqueueOnline(
+        final UUID requestId, final UUID playerId, final String sourceServer, final String pool
+    ) {
+        return enqueue(requestId, playerId, sourceServer, pool, true);
+    }
+
+    private CompletableFuture<AdmissionStatus> enqueue(final UUID requestId, final UUID playerId,
+        final String sourceServer, final String pool, final boolean requireOnline) {
         new ServerId(sourceServer);
         Objects.requireNonNull(requestId, "requestId");
         Objects.requireNonNull(playerId, "playerId");
@@ -92,6 +124,11 @@ public final class VexAdmissionService implements AdmissionService {
                 }
                 return new Change<>(state, state.status(requestId), 0);
             }
+            if (requireOnline && policy.pool().endpoints().stream().noneMatch(endpoint ->
+                !endpoint.server().value().equals(sourceServer) && AdmissionState.available(policy.pool(), endpoint,
+                    snapshot.backends().get(endpoint.server().value()), now))) {
+                throw new IllegalStateException("Backend offline");
+            }
             if (state.requests().values().stream().anyMatch(entry -> entry.player().equals(playerId))) {
                 throw new IllegalStateException("Player already has an admission request");
             }
@@ -101,7 +138,7 @@ public final class VexAdmissionService implements AdmissionService {
             }
             var entries = new LinkedHashMap<>(state.requests());
             entries.put(requestId, new AdmissionState.Entry(requestId, playerId, sourceServer, pool,
-                state.nextSequence(), AdmissionStage.WAITING, null, null, null, now + policy.pool().leaseMillis()));
+                state.nextSequence(), AdmissionStage.WAITING, null, null, null, now + policy.pool().leaseMillis(), null, requireOnline));
             var changed = new AdmissionState(Math.addExact(state.nextSequence(), 1), state.pools(), entries)
                 .allocate(snapshot.backends(), now);
             return new Change<>(changed, changed.status(requestId), 0);
@@ -158,9 +195,21 @@ public final class VexAdmissionService implements AdmissionService {
 
     @Override
     public CompletableFuture<Boolean> validate(final AdmissionReference reference) {
+        return validate(reference, null, false);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> validate(final AdmissionReference reference, final ServerPosition destination) {
+        return validate(reference, destination, true);
+    }
+
+    private CompletableFuture<Boolean> validate(final AdmissionReference reference, final ServerPosition destination,
+        final boolean verifyDestination) {
         return update(true, (snapshot, now) -> {
             var entry = snapshot.state().requests().get(reference.requestId());
             boolean valid = matches(entry, reference) && entry.stage() == AdmissionStage.TRANSFERRING
+                && (!verifyDestination || (entry.destination() == null) == (destination == null)
+                    && (destination == null || reference.server().equals(destination.server())))
                 && snapshot.state().valid(entry, snapshot.backends(), now);
             return new Change<>(snapshot.state(), valid, valid ? entry.expiresAt() : 0);
         }, 0);
@@ -235,7 +284,7 @@ public final class VexAdmissionService implements AdmissionService {
                 return CompletableFuture.completedFuture(new Snapshot(document, state, Map.of(), Map.of()));
             }
             var servers = state.pools().values().stream().flatMap(policy -> policy.pool().endpoints().stream())
-                .map(endpoint -> endpoint.destination().server().value()).distinct().toList();
+                .map(endpoint -> endpoint.server().value()).distinct().toList();
             var keys = servers.stream().map(server -> key("backend:" + server)).toList();
             return storage.load(keys).thenApply(presence -> {
                 var backends = new HashMap<String, BackendPresence>();
@@ -254,7 +303,7 @@ public final class VexAdmissionService implements AdmissionService {
 
     private static boolean matches(final AdmissionState.Entry entry, final AdmissionReference reference) {
         return entry != null && entry.player().equals(reference.playerId()) && entry.pool().equals(reference.pool())
-            && entry.destination() != null && entry.destination().server().equals(reference.server())
+            && reference.server().equals(entry.server())
             && reference.reservationId().equals(entry.reservation());
     }
 

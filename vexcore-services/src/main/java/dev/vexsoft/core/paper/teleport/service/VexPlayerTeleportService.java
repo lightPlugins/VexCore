@@ -21,6 +21,11 @@ public final class VexPlayerTeleportService implements PlayerTeleportService {
     }
 
     @Override
+    public CompletableFuture<TeleportResult> connect(final VexPlayer player, final TransferOptions options) {
+        return coordinator.connect(player, options);
+    }
+
+    @Override
     public CompletableFuture<TeleportResult> teleport(final VexPlayer player, final ServerPosition destination) {
         return coordinator.teleport(player, destination);
     }

@@ -957,7 +957,7 @@ public final class VexProfileSessionService implements ProfileSessionService, Au
         if (!reference.playerId().equals(ticket.playerId()) || !reference.server().value().equals(serverId)) {
             return CompletableFuture.failedFuture(new IllegalStateException("Arrival admission identity mismatch"));
         }
-        return admissions.validate(reference).thenCompose(valid -> valid ? CompletableFuture.completedFuture(null)
+        return admissions.validate(reference, ticket.destination()).thenCompose(valid -> valid ? CompletableFuture.completedFuture(null)
             : CompletableFuture.failedFuture(new IllegalStateException("Arrival admission expired")));
     }
 

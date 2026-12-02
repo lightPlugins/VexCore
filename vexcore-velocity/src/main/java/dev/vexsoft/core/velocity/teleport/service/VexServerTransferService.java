@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.event.command.CommandExecuteEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.event.player.ServerPreConnectEvent;
@@ -34,6 +35,7 @@ import dev.vexsoft.core.common.messaging.teleport.TeleportTransferRequest;
 import dev.vexsoft.core.velocity.VexCoreVelocityPlugin;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +57,8 @@ public final class VexServerTransferService implements ServerTransferService, Au
     private final MessagingService messages;
     private final AdmissionService admissions;
     private final String fallbackServer;
+    private final String selectorServer;
+    private final Set<String> restrictedServers;
     private final Cache<UUID, Fallback> fallbacks = Caffeine.newBuilder().maximumSize(1024)
         .expireAfterWrite(30, TimeUnit.SECONDS).build();
     private final Map<UUID, Pending> players = new ConcurrentHashMap<>();
@@ -69,8 +73,10 @@ public final class VexServerTransferService implements ServerTransferService, Au
         proxy = plugin.getProxyServer();
         messages = services.require(MessagingService.class);
         admissions = services.require(AdmissionService.class);
-        fallbackServer = new ServerId(services.require(ConfigurationService.class).load("server-transfer.yml")
-            .getString("shutdown-fallback-server", "lobby")).value();
+        var config = services.require(ConfigurationService.class).load("server-transfer.yml");
+        fallbackServer = new ServerId(config.getString("shutdown-fallback-server", "lobby")).value();
+        selectorServer = new ServerId(config.getString("selector-lobby-server", fallbackServer)).value();
+        restrictedServers = Set.copyOf(config.getStringList("selector-protected-servers"));
     }
 
     @Override
@@ -85,13 +91,14 @@ public final class VexServerTransferService implements ServerTransferService, Au
         Pending existing = requests.get(request.requestId());
         if (existing != null && existing.player.getUniqueId().equals(request.playerId())
             && existing.source.getServerInfo().getName().equals(sourceServer)
+            && existing.target.getServerInfo().getName().equals(request.targetServer().value())
             && Objects.equals(existing.destination, request.destination())
             && existing.options.equals(request.options())) {
             return;
         }
         Player player = proxy.getPlayer(request.playerId()).orElse(null);
         ServerConnection source = player == null ? null : player.getCurrentServer().orElse(null);
-        RegisteredServer target = proxy.getServer(request.destination().server().value()).orElse(null);
+        RegisteredServer target = proxy.getServer(request.targetServer().value()).orElse(null);
         if (source == null || target == null || !source.getServerInfo().getName().equals(sourceServer)
             || !sourceServer.equals(request.sourceServer()) || source.getServer().equals(target)) {
             reject(request, sourceServer);
@@ -109,11 +116,33 @@ public final class VexServerTransferService implements ServerTransferService, Au
         });
     }
 
+    @Subscribe(priority = Short.MIN_VALUE)
+    public void onCommand(final CommandExecuteEvent event) {
+        if (event.getCommandSource() instanceof Player player && player.getCurrentServer()
+            .map(server -> server.getServerInfo().getName().equals(selectorServer)).orElse(false)) {
+            // Forward signed commands intact. VexLobby cancels them before any backend command executes.
+            event.setResult(CommandExecuteEvent.CommandResult.forwardToServer());
+        }
+    }
+
     @Subscribe(priority = Short.MIN_VALUE, async = false)
     public EventTask onPreConnect(final ServerPreConnectEvent event) {
         RegisteredServer target = event.getResult().getServer().orElse(null);
         ServerConnection source = event.getPlayer().getCurrentServer().orElse(null);
         Fallback fallback = takeFallback(event.getPlayer());
+        if (target != null && restrictedServers.contains(target.getServerInfo().getName())) {
+            var previous = event.getPreviousServer();
+            if (previous == null && fallback != null && fallback.target().equals(target)) {
+                previous = fallback.source();
+            }
+            var allowedSource = previous != null && (restrictedServers.contains(previous.getServerInfo().getName())
+                || previous.getServerInfo().getName().equals(selectorServer)
+                && players.containsKey(event.getPlayer().getUniqueId()));
+            if (!allowedSource) {
+                event.setResult(ServerPreConnectEvent.ServerResult.denied());
+                return null;
+            }
+        }
         if (fallback != null && fallback.target().equals(target)
             && (event.getPreviousServer() == null || fallback.source().equals(event.getPreviousServer()))
             && (source == null || fallback.source().equals(source.getServer()))) {
@@ -133,6 +162,10 @@ public final class VexServerTransferService implements ServerTransferService, Au
         }
         Pending pending = players.get(event.getPlayer().getUniqueId());
         if (pending == null) {
+            if (source.getServerInfo().getName().equals(selectorServer)) {
+                event.setResult(ServerPreConnectEvent.ServerResult.denied());
+                return null;
+            }
             pending = new Pending(UUID.randomUUID(), event.getPlayer(), source, target, null, TransferOptions.ordinary());
             if (!install(pending)) {
                 event.setResult(ServerPreConnectEvent.ServerResult.denied());
@@ -159,7 +192,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
             if (!allowed || admitted.options.admission() == null) {
                 return CompletableFuture.completedFuture(allowed);
             }
-            return admissions.validate(admitted.options.admission()).exceptionally(failure -> false);
+            return admissions.validate(admitted.options.admission(), admitted.destination).exceptionally(failure -> false);
         }).applyToEither(admitted.cancelled, allowed -> allowed).thenAccept(allowed -> {
             if (!allowed || admitted.aborted.get() || !admitted.player.isActive()
                 || admitted.player.getCurrentServer().orElse(null) != admitted.source
@@ -279,7 +312,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
         remove(pending);
         messages.send(MessageTarget.server(pending.source.getServerInfo().getName()), TeleportMessages.ABORT,
             new TeleportAbort(pending.id, pending.player.getUniqueId()));
-        if (pending.destination != null) {
+        if (pending.destination != null || pending.options.admission() != null) {
             messages.send(MessageTarget.server(pending.source.getServerInfo().getName()), TeleportMessages.COMPLETION,
                 new TeleportCompletion(pending.id, TeleportStatus.TRANSFER_REJECTED,
                     "The server connection was rejected or timed out"));

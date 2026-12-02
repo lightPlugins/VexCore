@@ -27,7 +27,7 @@ public record AdmissionPool(
         }
         var servers = new HashSet<String>();
         for (var endpoint : endpoints) {
-            if (!servers.add(endpoint.destination().server().value())) {
+            if (!servers.add(endpoint.server().value())) {
                 throw new IllegalArgumentException("Duplicate admission backend");
             }
         }

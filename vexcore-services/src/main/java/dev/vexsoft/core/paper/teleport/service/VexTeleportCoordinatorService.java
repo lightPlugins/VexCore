@@ -58,10 +58,9 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
     private final PlayerTransferStoreService transfers;
     private final ProfileStorageService storage;
     private final AdmissionService admissions;
-    private final ConcurrentHashMap<UUID, TransferOptions> pendingOptions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, TeleportTransferRequest> pendingRequests = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CompletableFuture<TeleportResult>> pending = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, VexPlayer> pendingPlayers = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, ServerPosition> pendingDestinations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<VexPlayer, UUID> outbound = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Preparation> preparations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<VexPlayer, UUID> preparing = new ConcurrentHashMap<>();
@@ -112,9 +111,20 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
             return completed(TeleportStatus.TELEPORT_REJECTED, "Admission destination mismatch");
         }
         return (options.admission() == null ? CompletableFuture.completedFuture(true)
-            : admissions.validate(options.admission())).thenCompose(valid -> valid
+            : admissions.validate(options.admission(), destination)).thenCompose(valid -> valid
                 ? transfer(checkedPlayer, checkedDestination, options)
                 : completed(TeleportStatus.TELEPORT_REJECTED, "Admission reservation expired"));
+    }
+
+    @Override
+    public CompletableFuture<TeleportResult> connect(final VexPlayer player, final TransferOptions options) {
+        var admission = options.admission();
+        if (admission == null || !admission.playerId().equals(player.getUniqueId())
+            || admission.server().equals(serverIdentity.getServerId())) {
+            return completed(TeleportStatus.TELEPORT_REJECTED, "A remote backend reservation is required");
+        }
+        return admissions.validate(admission, null).thenCompose(valid -> valid ? transfer(player, null, options)
+            : completed(TeleportStatus.TELEPORT_REJECTED, "Admission reservation expired"));
     }
 
     @Override
@@ -135,8 +145,8 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
 
     @Override
     public void complete(final TeleportCompletion completion, final String sourceServer) {
-        ServerPosition destination = pendingDestinations.get(completion.requestId());
-        if (destination != null && (sourceServer.equals(destination.server().value())
+        var request = pendingRequests.get(completion.requestId());
+        if (request != null && (sourceServer.equals(request.targetServer().value())
             || sourceServer.isBlank() && !completion.status().equals(TeleportStatus.SUCCESS))) {
             complete(completion);
         }
@@ -146,11 +156,14 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
     public CompletableFuture<Boolean> prepare(final TeleportPreparation request) {
         String local = serverIdentity.getServerId().value();
         VexPlayer player = playerData.find(request.playerId()).orElse(null);
+        var expected = pendingRequests.get(request.requestId());
         if (!local.equals(request.sourceServer()) || local.equals(request.targetServer()) || player == null
             || player.findPlatformPlayer(Player.class).isEmpty()
-            || request.destination() != null && (pendingPlayers.get(request.requestId()) != player
-                || !request.destination().equals(pendingDestinations.get(request.requestId()))
-                || !request.options().equals(pendingOptions.get(request.requestId())))) {
+            || (expected != null || request.destination() != null || request.options().admission() != null)
+                && (expected == null || pendingPlayers.get(request.requestId()) != player
+                    || !request.targetServer().equals(expected.targetServer().value())
+                    || !Objects.equals(request.destination(), expected.destination())
+                    || !expected.options().equals(request.options()))) {
             return CompletableFuture.completedFuture(false);
         }
         Preparation prior = preparations.get(request.requestId());
@@ -173,7 +186,7 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
             return preparation.ready;
         }
         CompletableFuture<Boolean> admitted = request.options().admission() == null
-            ? CompletableFuture.completedFuture(true) : admissions.validate(request.options().admission());
+            ? CompletableFuture.completedFuture(true) : admissions.validate(request.options().admission(), request.destination());
         CompletableFuture<Void> work = admitted.thenCompose(valid -> {
             if (!valid) {
                 return CompletableFuture.failedFuture(
@@ -255,8 +268,7 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
         pending.values().forEach(future -> future.complete(shutdown));
         pending.clear();
         pendingPlayers.clear();
-        pendingDestinations.clear();
-        pendingOptions.clear();
+        pendingRequests.clear();
         outbound.clear();
         preparations.values().forEach(preparation -> abort(new TeleportAbort(
             preparation.request.requestId(), preparation.player.getUniqueId())));
@@ -337,20 +349,15 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
 
         pending.put(requestId, result);
         pendingPlayers.put(requestId, player);
-        pendingDestinations.put(requestId, destination);
-        pendingOptions.put(requestId, options);
+        var request = new TeleportTransferRequest(requestId, player.getUniqueId(), destination,
+            serverIdentity.getServerId().value(), options);
+        pendingRequests.put(requestId, request);
         DeliveryResult delivery;
         try {
             delivery = messages.send(
                 MessageTarget.proxy(),
                 TeleportMessages.TRANSFER_REQUEST,
-                new TeleportTransferRequest(
-                    requestId,
-                    player.getUniqueId(),
-                    destination,
-                    serverIdentity.getServerId().value(),
-                    options
-                )
+                request
             );
         } catch (RuntimeException failure) {
             delivery = DeliveryResult.NO_CONNECTION;
@@ -359,8 +366,7 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
         if (delivery != DeliveryResult.SENT && delivery != DeliveryResult.QUEUED) {
             pending.remove(requestId);
             pendingPlayers.remove(requestId);
-            pendingDestinations.remove(requestId);
-            pendingOptions.remove(requestId);
+            pendingRequests.remove(requestId);
             outbound.remove(player, requestId);
 
             return completed(TeleportStatus.SERVER_UNAVAILABLE, "The proxy connection is not available");
@@ -373,8 +379,7 @@ public final class VexTeleportCoordinatorService implements TeleportCoordinatorS
         ).whenComplete((answer, throwable) -> {
             pending.remove(requestId);
             pendingPlayers.remove(requestId);
-            pendingDestinations.remove(requestId);
-            pendingOptions.remove(requestId);
+            pendingRequests.remove(requestId);
             outbound.remove(player, requestId);
             if (answer == null || !answer.isSuccess()) {
                 abort(new TeleportAbort(requestId, player.getUniqueId()));

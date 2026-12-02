@@ -34,6 +34,7 @@ import dev.vexsoft.core.api.world.ServerPosition;
 import dev.vexsoft.core.api.world.WorldKey;
 import dev.vexsoft.core.common.configuration.service.VexConfigurationService;
 import dev.vexsoft.core.common.messaging.teleport.TeleportAbort;
+import dev.vexsoft.core.common.messaging.teleport.TeleportCompletion;
 import dev.vexsoft.core.common.messaging.teleport.TeleportPreparation;
 import dev.vexsoft.core.common.messaging.teleport.TeleportPreparationResult;
 import dev.vexsoft.core.common.messaging.teleport.TeleportTransferRequest;
@@ -209,6 +210,37 @@ class VexServerTransferServiceTest {
     }
 
     @Test
+    void directConnectionsCannotEnterAProtectedBackend() {
+        try (var fixture = new Fixture()) {
+            var garden = server("garden");
+            var direct = new ServerPreConnectEvent(fixture.player, garden, fixture.source);
+            fixture.service.onPreConnect(direct);
+            assertTrue(direct.getResult().getServer().isEmpty());
+            var initial = new ServerPreConnectEvent(fixture.player, garden, null);
+            fixture.service.onPreConnect(initial);
+            assertTrue(initial.getResult().getServer().isEmpty());
+        }
+    }
+
+    @Test
+    void admittedServerOnlyTransferPreservesNativeSpawnAndSettlesAProxyRejection() {
+        try (var fixture = new Fixture()) {
+            var id = UUID.randomUUID();
+            var reference = new AdmissionReference(id, fixture.playerId, "smp", new ServerId("isles-2"), UUID.randomUUID());
+            fixture.service.transfer(new TeleportTransferRequest(id, fixture.playerId, null, "isles-1",
+                new TransferOptions(reference, null, true)), "isles-1");
+            var event = fixture.event();
+            execute(fixture.service.onPreConnect(event));
+            assertNull(fixture.preparation().destination());
+            assertEquals("isles-2", fixture.preparation().targetServer());
+            assertEquals(reference, fixture.preparation().options().admission());
+            fixture.service.prepared(new TeleportPreparationResult(id, false), "isles-1");
+            assertTrue(event.getResult().getServer().isEmpty());
+            assertTrue(fixture.sent.stream().anyMatch(TeleportCompletion.class::isInstance));
+        }
+    }
+
+    @Test
     void shutdownResumesTransferWhileAdmissionIsStillPending() {
         try (var fixture = new Fixture()) {
             fixture.validation = new CompletableFuture<>();
@@ -352,7 +384,8 @@ class VexServerTransferServiceTest {
             });
             var admissions = proxy(AdmissionService.class,
                 (object, method, arguments) -> validation);
-            var config = proxy(VexConfiguration.class, (object, method, arguments) -> "lobby-6bso45");
+            var config = proxy(VexConfiguration.class, (object, method, arguments) ->
+                method.getName().equals("getStringList") ? List.of("garden") : "lobby-6bso45");
             var configurations = proxy(ConfigurationService.class, (object, method, arguments) -> config);
             var registry = proxy(VexServiceRegistry.class, (object, method, arguments) ->
                 method.getName().equals("getOwner") ? owner
