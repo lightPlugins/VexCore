@@ -3,9 +3,13 @@ package dev.vexsoft.core.velocity.teleport.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.velocitypowered.api.command.CommandManager;
+import com.velocitypowered.api.command.CommandMeta;
+import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.Continuation;
 import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.EventTask;
@@ -70,7 +74,9 @@ class VexServerTransferServiceTest {
             }
             return null;
         });
-        var proxyServer = proxy(ProxyServer.class, (object, method, arguments) -> eventManager);
+        var commands = new LobbyCommands();
+        var proxyServer = proxy(ProxyServer.class, (object, method, arguments) ->
+            method.getName().equals("getCommandManager") ? commands.manager : eventManager);
         var owner = new VexCoreVelocityPlugin(proxyServer, proxy(PluginContainer.class,
             (object, method, arguments) -> null), directory.resolve("plugins/vexcore"),
             proxy(Logger.class, (object, method, arguments) -> null));
@@ -93,8 +99,42 @@ class VexServerTransferServiceTest {
             .contains("shutdown-fallback-server: lobby"));
         service.start();
         assertEquals(List.of(service), listeners);
+        assertNotNull(commands.command);
         services.unregisterOwnedServices();
         assertTrue(listeners.isEmpty());
+        assertNull(commands.command);
+    }
+
+    @Test
+    void lobbyCommandTargetsTheSelectorOnceAndWaitsForTheSourceSave() {
+        try (var fixture = new Fixture()) {
+            fixture.commands.execute(fixture.player);
+            fixture.commands.execute(fixture.player);
+            assertEquals(List.of(fixture.selector), fixture.connections);
+            var event = new ServerPreConnectEvent(fixture.player, fixture.selector, fixture.source);
+            var resumed = execute(fixture.service.onPreConnect(event));
+            var preparation = fixture.preparation();
+            assertTrue(preparation.options().accountOnly());
+            assertNull(preparation.options().admission());
+            assertNull(preparation.destination());
+            assertFalse(resumed.isDone());
+            fixture.service.prepared(new TeleportPreparationResult(preparation.requestId(), true), "isles-1");
+            assertTrue(resumed.isDone());
+            assertEquals(fixture.selector, event.getResult().getServer().orElseThrow());
+        }
+    }
+
+    @Test
+    void lobbyCommandSkipsMissingTargetsAndPlayersAlreadyInTheLobby() {
+        try (var fixture = new Fixture()) {
+            fixture.lobbyAvailable = false;
+            fixture.commands.execute(fixture.player);
+            fixture.lobbyAvailable = true;
+            fixture.current = fixture.connection(fixture.selector);
+            fixture.commands.execute(fixture.player);
+            assertTrue(fixture.connections.isEmpty());
+            assertTrue(fixture.sent.isEmpty());
+        }
     }
 
     @Test
@@ -307,7 +347,7 @@ class VexServerTransferServiceTest {
         try (var fixture = new Fixture()) {
             var event = fixture.event();
             var resumed = execute(fixture.service.onPreConnect(event));
-            fixture.current = fixture.connection();
+            fixture.current = fixture.connection(fixture.source);
             fixture.service.prepared(new TeleportPreparationResult(fixture.preparation().requestId(), true), "isles-1");
             assertTrue(resumed.isDone());
             assertTrue(event.getResult().getServer().isEmpty());
@@ -343,6 +383,36 @@ class VexServerTransferServiceTest {
         return result;
     }
 
+    private static final class LobbyCommands {
+
+        private final CommandMeta meta = proxy(CommandMeta.class, (self, method, arguments) -> null);
+        private SimpleCommand command;
+        private final CommandManager manager = proxy(CommandManager.class, (self, method, arguments) -> {
+            switch (method.getName()) {
+                case "metaBuilder" -> {
+                    assertEquals("lobby", arguments[0]);
+                    return proxy(CommandMeta.Builder.class, (builder, operation, values) ->
+                        operation.getName().equals("build") ? meta : builder);
+                }
+                case "register" -> {
+                    assertEquals(meta, arguments[0]);
+                    command = (SimpleCommand) arguments[1];
+                }
+                case "unregister" -> {
+                    assertEquals(meta, arguments[0]);
+                    command = null;
+                }
+                default -> throw new AssertionError(method.getName());
+            }
+            return null;
+        });
+
+        private void execute(final Player player) {
+            command.execute(proxy(SimpleCommand.Invocation.class, (self, method, arguments) ->
+                method.getName().equals("source") ? player : new String[0]));
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
 
         private final UUID playerId = UUID.randomUUID();
@@ -350,14 +420,20 @@ class VexServerTransferServiceTest {
         private final RegisteredServer source = server("isles-1");
         private final RegisteredServer target = server("isles-2");
         private final RegisteredServer lobby = server("lobby-6bso45");
+        private final RegisteredServer selector = server("selector");
+        private final LobbyCommands commands = new LobbyCommands();
+        private final List<RegisteredServer> connections = new ArrayList<>();
         private boolean lobbyAvailable = true;
-        private ServerConnection current = connection();
+        private ServerConnection current = connection(source);
         private final Player player = proxy(Player.class, (object, method, arguments) -> switch (method.getName()) {
             case "getUniqueId" -> playerId;
             case "getCurrentServer" -> Optional.ofNullable(current);
             case "isActive" -> true;
-            case "createConnectionRequest" -> proxy(ConnectionRequestBuilder.class,
-                (builder, operation, values) -> new CompletableFuture<>());
+            case "createConnectionRequest" -> {
+                connections.add((RegisteredServer) arguments[0]);
+                yield proxy(ConnectionRequestBuilder.class, (builder, operation, values) -> new CompletableFuture<>());
+            }
+            case "sendMessage" -> throw new AssertionError("Lobby transfers must be silent");
             default -> null;
         });
         private final VexServerTransferService service;
@@ -368,9 +444,13 @@ class VexServerTransferServiceTest {
             var proxyServer = proxy(ProxyServer.class, (object, method, arguments) ->
                 switch (method.getName()) {
                     case "getEventManager" -> eventManager;
+                    case "getCommandManager" -> commands.manager;
                     case "getPlayer" -> Optional.of(player);
-                    case "getServer" -> arguments[0].equals("lobby-6bso45")
-                        ? lobbyAvailable ? Optional.of(lobby) : Optional.empty() : Optional.of(target);
+                    case "getServer" -> switch ((String) arguments[0]) {
+                        case "lobby-6bso45" -> lobbyAvailable ? Optional.of(lobby) : Optional.empty();
+                        case "selector" -> lobbyAvailable ? Optional.of(selector) : Optional.empty();
+                        default -> Optional.of(target);
+                    };
                     default -> null;
                 });
             var logger = proxy(Logger.class, (object, method, arguments) -> null);
@@ -385,7 +465,8 @@ class VexServerTransferServiceTest {
             var admissions = proxy(AdmissionService.class,
                 (object, method, arguments) -> validation);
             var config = proxy(VexConfiguration.class, (object, method, arguments) ->
-                method.getName().equals("getStringList") ? List.of("garden") : "lobby-6bso45");
+                method.getName().equals("getStringList") ? List.of("garden")
+                    : arguments[0].equals("selector-lobby-server") ? "selector" : "lobby-6bso45");
             var configurations = proxy(ConfigurationService.class, (object, method, arguments) -> config);
             var registry = proxy(VexServiceRegistry.class, (object, method, arguments) ->
                 method.getName().equals("getOwner") ? owner
@@ -418,10 +499,10 @@ class VexServerTransferServiceTest {
             return (TeleportPreparation) sent.stream().filter(TeleportPreparation.class::isInstance).findFirst().orElseThrow();
         }
 
-        private ServerConnection connection() {
+        private ServerConnection connection(final RegisteredServer backend) {
             return proxy(ServerConnection.class, (object, method, arguments) -> switch (method.getName()) {
-                case "getServer" -> source;
-                case "getServerInfo" -> source.getServerInfo();
+                case "getServer" -> backend;
+                case "getServerInfo" -> backend.getServerInfo();
                 default -> null;
             });
         }

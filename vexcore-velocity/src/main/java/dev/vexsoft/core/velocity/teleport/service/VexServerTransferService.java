@@ -2,6 +2,8 @@ package dev.vexsoft.core.velocity.teleport.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.velocitypowered.api.command.CommandMeta;
+import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
@@ -64,6 +66,7 @@ public final class VexServerTransferService implements ServerTransferService, Au
     private final Map<UUID, Pending> players = new ConcurrentHashMap<>();
     private final Map<UUID, Pending> requests = new ConcurrentHashMap<>();
     private final AtomicBoolean started = new AtomicBoolean();
+    private CommandMeta lobbyCommand;
 
     public VexServerTransferService(final VexServiceRegistry services) {
         if (!(services.getOwner() instanceof VexCoreVelocityPlugin owner)) {
@@ -83,6 +86,10 @@ public final class VexServerTransferService implements ServerTransferService, Au
     public synchronized void start() {
         if (started.compareAndSet(false, true)) {
             proxy.getEventManager().register(plugin, this);
+            var commands = proxy.getCommandManager();
+            var meta = commands.metaBuilder("lobby").plugin(plugin).build();
+            commands.register(meta, (SimpleCommand) this::returnToLobby);
+            lobbyCommand = meta;
         }
     }
 
@@ -105,15 +112,9 @@ public final class VexServerTransferService implements ServerTransferService, Au
             return;
         }
         Pending pending = new Pending(request.requestId(), player, source, target, request.destination(), request.options());
-        if (!install(pending)) {
+        if (!connect(pending)) {
             reject(request, sourceServer);
-            return;
         }
-        player.createConnectionRequest(target).connect().whenComplete((result, failure) -> {
-            if (failure != null || !result.isSuccessful()) {
-                abort(pending);
-            }
-        });
     }
 
     @Subscribe(priority = Short.MIN_VALUE)
@@ -284,10 +285,42 @@ public final class VexServerTransferService implements ServerTransferService, Au
     @Override
     public synchronized void close() {
         if (started.getAndSet(false)) {
+            if (lobbyCommand != null) {
+                proxy.getCommandManager().unregister(lobbyCommand);
+                lobbyCommand = null;
+            }
             fallbacks.invalidateAll();
             players.values().forEach(this::abort);
             proxy.getEventManager().unregisterListener(plugin, this);
         }
+    }
+
+    private void returnToLobby(final SimpleCommand.Invocation invocation) {
+        if (!(invocation.source() instanceof Player player) || invocation.arguments().length != 0) {
+            return;
+        }
+        var source = player.getCurrentServer().orElse(null);
+        if (source == null || source.getServerInfo().getName().equals(selectorServer)) {
+            return;
+        }
+        proxy.getServer(selectorServer).ifPresent(target -> connect(new Pending(UUID.randomUUID(), player, source,
+            target, null, new TransferOptions(null, null, true))));
+    }
+
+    private boolean connect(final Pending pending) {
+        if (!install(pending)) {
+            return false;
+        }
+        try {
+            pending.player.createConnectionRequest(pending.target).connect().whenComplete((result, failure) -> {
+                if (failure != null || !result.isSuccessful()) {
+                    abort(pending);
+                }
+            });
+        } catch (RuntimeException failure) {
+            abort(pending);
+        }
+        return true;
     }
 
     private synchronized boolean install(final Pending pending) {

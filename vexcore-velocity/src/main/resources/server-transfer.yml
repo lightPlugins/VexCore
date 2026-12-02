@@ -2,7 +2,8 @@
 # Only controlled shutdowns marked by VexCore are redirected; ordinary kicks remain unchanged.
 shutdown-fallback-server: lobby
 
-# VexLobby backend where only menu-initiated transfers are allowed.
+# Target of the proxy /lobby command. Use the backend name from [servers] in velocity.toml.
+# Players leave this VexLobby backend through its selector menu.
 # Defaults to shutdown-fallback-server. Override when the selector uses a separate backend.
 # selector-lobby-server: lobby
 # External entry to these backends must go through the selector. Internal transfers remain available.
