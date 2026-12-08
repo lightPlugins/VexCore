@@ -7,6 +7,77 @@
 vec4 vexAnimatedColor = vec4(-1.0);
 float vexOwned = 0.0;
 
+// Width, height, altitude and opacity from the farthest pair to the nearest.
+const vec4 VEX_LOBBY_CLOUDS[6] = vec4[6](
+    vec4(76.0, 19.0, 20.0, 0.31), vec4(98.0, 28.0, 49.0, 0.38),
+    vec4(124.0, 34.0, 11.0, 0.48), vec4(148.0, 42.0, 61.0, 0.53),
+    vec4(174.0, 47.0, 29.0, 0.61), vec4(208.0, 62.0, 76.0, 0.66)
+);
+const vec2 VEX_LOBBY_CLOUD_DRIFT[6] = vec2[6](
+    vec2(-8.0, 0.14), vec2(10.0, 0.65), vec2(12.0, 0.40),
+    vec2(-15.0, 0.92), vec2(-20.0, 0.58), vec2(24.0, 0.20)
+);
+
+vec4 vex_lobby_layer(vec4 position, vec2 texel, int kind, int payload, bool right, bool bottom) {
+    float cornerX = right ? 1.0 : 0.0;
+    float cornerY = bottom ? 1.0 : 0.0;
+    vexOwned = 1.0;
+    vexProgressionCell = vec2(cornerX, cornerY);
+    if (kind == 103) {
+        vexProgressionPart = -10;
+        vexRewardAge = mod(GameTime * 24000.0 - float(payload % 2000), 2000.0);
+        vexAnimatedColor = vec4(1.0, 1.0, 1.0, Color.a);
+        return position;
+    }
+    if (kind == 104) {
+        vexProgressionPart = -11;
+        vexPanelPoint = vec2(252.0, 234.0);
+        // The two lobby glyphs draw at one third of the atlas size. Scale about their center every four seconds.
+        float phase = fract(GameTime * 300.0);
+        float pulse = 0.02 * (1.0 - cos(6.2831853 * phase));
+        position.xy += (vec2(cornerX, cornerY) - 0.5) * (vexPanelPoint / 3.0) * pulse;
+        vexRewardPoint = floor(texel) - vec2(cornerX, cornerY) * (vexPanelPoint - 1.0);
+        vexAnimatedColor = vec4(1.0, 1.0, 1.0, Color.a);
+        return position;
+    }
+
+    float viewport = ceil(2.0 / abs(ProjMat[0][0]) - 0.001);
+    float width = min(viewport, 1008.0);
+    float left = floor((viewport - width) * 0.5);
+    float opacity = 1.0;
+    if (kind == 100) {
+        vexProgressionPart = -8;
+        position.xy = vec2(left + width * cornerX, 148.0 * cornerY);
+        vexRewardPoint.x = width;
+        vexRewardAge = GameTime * 1200.0;
+    } else {
+        // The tint selects the trajectory, while the bitmap marker identifies its atlas dimensions.
+        int fallbackLayer = kind == 101 || kind == 106 ? 0 : (kind == 102 || kind == 107 ? 1 : 4);
+        int layer = payload < 6 ? payload : fallbackLayer;
+        vec4 cloud = VEX_LOBBY_CLOUDS[layer];
+        vec2 drift = VEX_LOBBY_CLOUD_DRIFT[layer];
+        // The periods divide the 20-minute GameTime cycle, including its wrap.
+        float phase = fract(GameTime * abs(drift.x) + drift.y);
+        float travel = (drift.x < 0.0 ? 1.0 - phase : phase) * (width + cloud.x);
+        position.xy = vec2(left - cloud.x + travel + cloud.x * cornerX, cloud.z + cloud.y * cornerY);
+        vexProgressionPart = -9;
+        vexProgressionCell = vec2(position.x - left, width);
+        if (kind >= 106) {
+            // Each packed glyph holds two silhouettes. Later trajectories read the lower half.
+            vexPanelPoint = vec2(192.0, 62.0);
+            vec2 atlasSize = vexPanelPoint * vec2(1.0, 2.0);
+            vexRewardPoint = floor(texel) - vec2(cornerX, cornerY) * (atlasSize - 1.0);
+            vexRewardFrame = layer == 2 || layer == 3 || layer == 5 ? 2.0 : 1.0;
+        } else {
+            vexPanelPoint = kind == 101 ? vec2(130.0, 37.0) : (kind == 102 ? vec2(162.0, 46.0) : vec2(220.0, 62.0));
+            vexRewardPoint = floor(texel) - vec2(cornerX, cornerY) * (vexPanelPoint - 1.0);
+        }
+        opacity = cloud.w;
+    }
+    vexAnimatedColor = vec4(1.0, 1.0, 1.0, opacity * Color.a);
+    return position;
+}
+
 // A GUI sprite UV is on the exact boundary, shared with neighboring packed sprites.
 // Check the texels on the object's own side even when it touches another panorama.
 bool vex_dialog_atlas_marker(ivec2 boundary, ivec2 atlas, bool right, bool bottom) {
@@ -55,7 +126,11 @@ vec4 vex_dialog_art_position(vec4 position, vec2 uv) {
     } else {
         ivec2 point = clamp(ivec2(floor(texel)), ivec2(0), atlas - 1);
         mark = ivec4(round(texelFetch(Sampler0, point, 0) * 255.0));
-        if (mark.r != 73 || mark.g != 86 || mark.a != 1 || mark.b < 91 || mark.b > 99) return position;
+        if (mark.r != 73 || mark.g != 86 || mark.a != 1 || mark.b < 91 || mark.b > 108) return position;
+    }
+    if (mark.b >= 100) {
+        if (tab) return position;
+        return vex_lobby_layer(position, texel, mark.b, payload, right, bottom);
     }
     // A slider arrives at its native destination, with signed distance and start tick in the tint.
     if (mark.b == 99) {

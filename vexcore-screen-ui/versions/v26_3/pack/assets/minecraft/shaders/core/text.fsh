@@ -73,6 +73,84 @@ vec4 vex_experience_bar() {
 }
 #endif
 
+#if defined(IS_GUI) && !defined(IS_GRAYSCALE)
+float vex_lobby_hash(vec2 seed) {
+    return fract(sin(dot(seed, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+vec4 vex_lobby_texel(ivec2 point) {
+    vec4 sampleColor = texelFetch(Sampler0, point, 0);
+    return vec4(sampleColor.rgb * sampleColor.a, sampleColor.a);
+}
+
+vec4 vex_lobby_filtered(vec2 uv) {
+    // Restrict filtering to this glyph's atlas rectangle and avoid dark fringes on its transparent edges.
+    ivec2 origin = ivec2(round(vexRewardPoint));
+    ivec2 tileSize = ivec2(round(vexPanelPoint));
+    vec2 texel = uv * vec2(textureSize(Sampler0, 0));
+    if (vexProgressionPart == -9 && vexRewardFrame > 0.0) {
+        float localY = (texel.y - float(origin.y)) * 0.5;
+        origin.y += (int(vexRewardFrame) - 1) * tileSize.y;
+        texel.y = float(origin.y) + localY;
+    }
+    ivec2 end = origin + tileSize - ivec2(1);
+    vec2 point = clamp(texel - 0.5, vec2(origin), vec2(end));
+    ivec2 low = ivec2(floor(point));
+    ivec2 high = min(low + ivec2(1), end);
+    vec2 fraction = fract(point);
+    vec4 top = mix(vex_lobby_texel(low), vex_lobby_texel(ivec2(high.x, low.y)), fraction.x);
+    vec4 bottom = mix(vex_lobby_texel(ivec2(low.x, high.y)), vex_lobby_texel(high), fraction.x);
+    vec4 color = mix(top, bottom, fraction.y);
+    return vec4(color.rgb / max(color.a, 0.0001), color.a);
+}
+
+float vex_lobby_meteor(vec2 pixel, float width, float seconds, float period, float track) {
+    float clock = seconds + track * 2.73;
+    float window = floor(clock / period);
+    float seed = vex_lobby_hash(vec2(window, 31.0 + track));
+    float age = mod(clock, period) - mix(0.35, period - 1.65, seed);
+    if (age <= 0.0 || age >= 1.45) return 0.0;
+    float location = vex_lobby_hash(vec2(window, 17.0 + track));
+    float directionX = track == 1.0 ? 1.0 : -1.0;
+    float startX = directionX > 0.0 ? mix(0.14, 0.61, location) : mix(0.42, 0.92, location);
+    vec2 start = vec2(width * startX, 12.0 + 14.0 * track + 22.0 * seed);
+    vec2 direction = normalize(vec2(directionX, mix(0.26, 0.51, seed)));
+    vec2 head = start + direction * mix(93.0, 152.0, location) * (age / 1.45);
+    vec2 delta = pixel - head;
+    float tail = -dot(delta, direction);
+    float reach = min(mix(31.0, 56.0, location), 2.0 + age * 96.0);
+    float streak = step(0.0, tail) * (1.0 - smoothstep(0.0, reach, tail))
+        * (1.0 - smoothstep(0.20, 1.55, abs(dot(delta, vec2(-direction.y, direction.x)))));
+    float tip = 1.0 - smoothstep(0.25, 2.05, length(delta));
+    return max(tip, streak * 0.72) * smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.85, 1.45, age));
+}
+
+vec4 vex_lobby_night(vec2 uv, float width, float seconds) {
+    const float skyHeight = 148.0;
+    vec2 grid = vec2(clamp(ceil(width / 9.5), 38.0, 106.0), 15.0);
+    vec2 tile = uv * grid;
+    vec2 cell = floor(tile);
+    vec2 spot = vec2(vex_lobby_hash(cell + 1.0), vex_lobby_hash(cell + 19.0));
+    spot = 0.18 + 0.64 * spot;
+    vec2 starDelta = (fract(tile) - spot) * vec2(width, skyHeight) / grid;
+    float starSeed = vex_lobby_hash(cell);
+    float size = vex_lobby_hash(cell + 33.0);
+    float radius = mix(0.72, 1.55, size);
+    float cycle = floor(mix(185.0, 475.0, size));
+    float pulse = 0.5 + 0.5 * sin(6.2831853 * (seconds * cycle / 1200.0 + spot.x));
+    float shimmer = mix(0.14, mix(0.48, 0.96, size), pow(pulse, 2.4));
+    float stars = step(0.69, starSeed) * shimmer * (1.0 - smoothstep(0.13, radius, length(starDelta)));
+    stars *= 1.0 - smoothstep(0.61, 0.98, uv.y);
+
+    // Independent periods stagger the flights, with occasional overlapping trails.
+    vec2 pixel = uv * vec2(width, skyHeight);
+    float meteor = max(vex_lobby_meteor(pixel, width, seconds, 5.0, 0.0),
+        max(vex_lobby_meteor(pixel, width, seconds, 8.0, 1.0),
+            vex_lobby_meteor(pixel, width, seconds, 12.0, 2.0)));
+    return vec4(mix(vec3(0.77, 0.83, 1.0), vec3(1.0, 0.95, 0.84), meteor), max(stars, meteor));
+}
+#endif
+
 void main() {
 #ifdef IS_GRAYSCALE
     vec4 texColor = texture(Sampler0, texCoord0).rrrr;
@@ -82,7 +160,21 @@ void main() {
 
     vec4 color = texColor * vertexColor * ColorModulator;
 #if defined(IS_GUI) && !defined(IS_GRAYSCALE)
-    if (vexProgressionPart == -7) {
+    if (vexProgressionPart == -8) {
+        color = vex_lobby_night(vexProgressionCell, vexRewardPoint.x, vexRewardAge) * vertexColor * ColorModulator;
+    } else if (vexProgressionPart == -9) {
+        float edge = min(vexProgressionCell.x, vexProgressionCell.y - vexProgressionCell.x);
+        color = vex_lobby_filtered(texCoord0) * vertexColor * ColorModulator;
+        color.a *= smoothstep(0.0, 20.0, edge);
+    } else if (vexProgressionPart == -11) {
+        color = vex_lobby_filtered(texCoord0) * vertexColor * ColorModulator;
+    } else if (vexProgressionPart == -10) {
+        float x = vexProgressionCell.x * 108.0;
+        float center = mix(-12.0, 120.0, clamp(vexRewardAge / 9.0, 0.0, 1.0));
+        float glow = (1.0 - smoothstep(0.0, 14.0, abs(x - center)))
+            * (1.0 - smoothstep(0.06, 0.46, vexProgressionCell.y));
+        color = vec4(1.0, 0.81, 0.47, glow) * vertexColor * ColorModulator;
+    } else if (vexProgressionPart == -7) {
         // One full-color star stores six alpha masks in the last two bits of each RGB channel.
         ivec3 bits = ivec3(round(texColor.rgb * 255.0)) & ivec3(3);
         int mask = bits.r | (bits.g << 2) | (bits.b << 4);

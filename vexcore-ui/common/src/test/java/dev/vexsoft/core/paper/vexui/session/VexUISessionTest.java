@@ -307,6 +307,26 @@ public final class VexUISessionTest {
     }
 
     @Test
+    public void bodyOnlyFrameRoutesItsButtonsWithoutRegisteringANativeClose() {
+        var fixture = new Fixture();
+        var clicks = new AtomicInteger();
+        var body = view(clicks);
+        var session = fixture.ui.open(fixture.player, current -> body.render(current).withBodyActionsOnly());
+        fixture.flush();
+
+        assertNull(fixture.dialogs.closeAction);
+        var action = action(fixture.dialogs.shown.getLast().body());
+        String path = action.value();
+        var absentClose = Key.key(action.namespace(), path.substring(0, path.lastIndexOf('/') + 1) + "close");
+        fixture.coordinator.dispatch(fixture.player, absentClose, null);
+        assertEquals(0, fixture.scheduler.queuedTaskCount());
+
+        fixture.click();
+        assertEquals(1, clicks.get());
+        assertFalse(session.isClosed());
+    }
+
+    @Test
     public void closeIsNotBlockedByAnAlreadyQueuedButtonClick() {
         var fixture = new Fixture();
         AtomicInteger clicks = new AtomicInteger();

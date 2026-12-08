@@ -429,6 +429,8 @@ public final class VexUISessionState implements VexUISession {
         if (!consumed && !resourcePackChanged && lastFrame != null && frame.title().equals(lastFrame.title())
             && frame.closeLabel().equals(lastFrame.closeLabel()) && frame.width() == lastFrame.width()
             && frame.compactCloseButton() == lastFrame.compactCloseButton()
+            && frame.canCloseWithEscape() == lastFrame.canCloseWithEscape()
+            && frame.nativeFooter() == lastFrame.nativeFooter()
             && Objects.equals(frame.textShadow(), lastFrame.textShadow())
             && frame.content().equals(lastFrame.content()) && frame.actions().keySet().equals(lastFrame.actions().keySet())
             && style.equals(lastStyle) && debug.equals(lastDebug)) {
@@ -455,7 +457,7 @@ public final class VexUISessionState implements VexUISession {
             }
             return ClickEvent.custom(key, null);
         }, style, debug);
-        closeAction = Key.key("vexcore", token + "/close");
+        closeAction = frame.nativeFooter() ? Key.key("vexcore", token + "/close") : null;
         actions = Map.copyOf(nextActions);
         routeNames = Map.copyOf(names);
         routeSounds = Map.copyOf(sounds);

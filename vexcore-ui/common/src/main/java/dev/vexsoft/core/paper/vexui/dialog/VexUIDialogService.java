@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 /** Isolates Paper's dialog transport from deterministic layout and session behavior. */
 public interface VexUIDialogService extends VexService {
 
-    /** Replaces the current dialog without first closing it. Called on the viewer's entity scheduler. */
+    /** Replaces the dialog on the viewer's entity scheduler. The close action is null for a body-only frame. */
     void show(Player player, VexUIFrame frame, VexUIRenderedFrame rendered, Key closeAction);
 
     /** Displays a native search form whose result is submitted through opaque action identifiers. */

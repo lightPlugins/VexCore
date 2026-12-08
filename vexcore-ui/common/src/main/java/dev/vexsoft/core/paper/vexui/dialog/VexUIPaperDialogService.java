@@ -6,12 +6,14 @@ import dev.vexsoft.core.paper.vexui.VexUIFrame;
 import dev.vexsoft.core.paper.vexui.component.VexUISearch;
 import dev.vexsoft.core.paper.vexui.render.VexUIRenderedFrame;
 import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.RegistryKey;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
+import io.papermc.paper.registry.set.RegistrySet;
 import java.util.List;
 import java.util.Objects;
 import net.kyori.adventure.key.Key;
@@ -29,14 +31,17 @@ public final class VexUIPaperDialogService implements VexUIDialogService {
     @Override
     public void show(final Player player, final VexUIFrame frame, final VexUIRenderedFrame rendered,
                      final Key closeAction) {
+        // The client codec accepts an empty dialog registry set, but requires at least one multi-action button.
+        var type = frame.nativeFooter()
+            ? DialogType.notice(ActionButton.create(frame.styleText(frame.closeLabel()), null,
+                frame.compactCloseButton() ? 80 : frame.width(), DialogAction.customClick(closeAction, null)))
+            : DialogType.dialogList(RegistrySet.keySet(RegistryKey.DIALOG, List.of()), null, 1, 150);
         player.showDialog(Dialog.create(builder -> builder.empty()
-            .base(DialogBase.builder(frame.styleText(frame.title())).pause(false).canCloseWithEscape(true)
+            .base(DialogBase.builder(frame.styleText(frame.title())).pause(false)
+                .canCloseWithEscape(frame.canCloseWithEscape())
                 .afterAction(DialogBase.DialogAfterAction.NONE)
                 .body(List.of(DialogBody.plainMessage(rendered.body(), rendered.width() + 10))).build())
-            // A native action is required for the client's Escape path to send cancellation to the session.
-            // Empty multi-action lists also fail the Minecraft client codec even though the Paper builder accepts them.
-            .type(DialogType.notice(ActionButton.create(frame.styleText(frame.closeLabel()), null,
-                frame.compactCloseButton() ? 80 : frame.width(), DialogAction.customClick(closeAction, null))))));
+            .type(type)));
     }
 
     @Override
