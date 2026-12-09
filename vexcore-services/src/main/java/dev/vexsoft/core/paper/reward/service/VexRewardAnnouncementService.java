@@ -9,6 +9,7 @@ import dev.vexsoft.core.paper.reward.RewardAnnouncement;
 import dev.vexsoft.core.paper.service.reward.RewardAnnouncementService;
 import dev.vexsoft.core.reward.PreparedRewards;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,7 +52,7 @@ public final class VexRewardAnnouncementService implements RewardAnnouncementSer
             List<Component> rows = new ArrayList<>();
             entries.forEach(entry -> {
                 String chance = BigDecimal.valueOf(entry.options().chance()).multiply(BigDecimal.valueOf(100))
-                    .stripTrailingZeros().toPlainString() + " %";
+                    .setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " %";
                 entry.reward().describeEntries(context).forEach(description ->
                     localizations.resolve(language, definition.localizationKey() + ".formats.rewards",
                         Map.of("chance", chance)).getComponents().forEach(line -> rows.add(line.replaceText(

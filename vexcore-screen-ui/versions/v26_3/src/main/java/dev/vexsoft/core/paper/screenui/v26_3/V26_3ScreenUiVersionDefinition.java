@@ -118,10 +118,7 @@ public final class V26_3ScreenUiVersionDefinition implements ScreenUiVersionDefi
 
     @Override
     public int horizontalTransport(int y) {
-        if (y < -256 || y > 256) {
-            throw new IllegalArgumentException("Anchored glyph origin must be within -256..256 GUI pixels");
-        }
-
+        checkOffset(y);
         return y * 4096;
     }
 
@@ -227,11 +224,14 @@ public final class V26_3ScreenUiVersionDefinition implements ScreenUiVersionDefi
     }
 
     private static Key font(String kind, ScreenAnchor anchor, int y) {
-        if (y < -256 || y > 256) {
-            throw new IllegalArgumentException("Anchored glyph origin must be within -256..256 GUI pixels");
-        }
-
+        checkOffset(y);
         return Key.key("vexcore:ui/v26_3/" + kind + "/" + anchor.name().toLowerCase(Locale.ROOT) + "/y_0");
+    }
+
+    private static void checkOffset(int y) {
+        if (Math.abs((long) y) > ScreenAnchor.MAX_Y_OFFSET) {
+            throw new IllegalArgumentException("Anchored glyph origin must be within ±" + ScreenAnchor.MAX_Y_OFFSET);
+        }
     }
 
     private static Properties loadProtocol() {

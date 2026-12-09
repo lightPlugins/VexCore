@@ -33,7 +33,8 @@ public final class VexRewardNotificationService implements RewardNotificationSer
         var toasts = services.require(RewardToastService.class);
         var schedules = services.require(ScheduleService.class);
         subscription = services.require(RewardService.class).observeDeliveries((entries, context) -> {
-            if (!enabled) {
+            var visible = entries.stream().filter(RewardNotification::showToast).toList();
+            if (!enabled || visible.isEmpty()) {
                 return;
             }
             Player viewer = context.player().findPlatformPlayer(Player.class).filter(Player::isOnline).orElse(null);
@@ -51,7 +52,7 @@ public final class VexRewardNotificationService implements RewardNotificationSer
                 if (RewardDeliveryFeedback.from(context) == RewardDeliveryFeedback.IMMEDIATE) {
                     viewer.playSound(VexUIClickSound.pickUp().asSound(), Sound.Emitter.self());
                 }
-                toasts.show(context.player(), entries.stream().map(entry -> {
+                toasts.show(context.player(), visible.stream().map(entry -> {
                     var resolved = new RewardNotification(entry.identity(), ui.resolveText(entry.name(), viewer.locale()),
                         entry.icon(), entry.amount());
                     Key model = Key.key(entry.icon());

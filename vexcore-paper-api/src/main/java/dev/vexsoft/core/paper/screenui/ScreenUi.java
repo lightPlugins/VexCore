@@ -40,6 +40,14 @@ public interface ScreenUi extends AutoCloseable {
     /** Creates or replaces a texture block at the specified layout. */
     void textureBlock(String id, UiTexture texture, TextureLayout layout);
 
+    /** Creates or replaces an ordered group of textures as one screen element at the given layer. */
+    default void textureBatch(String id, List<TextureBlock> textures, int layer) {
+        throw new UnsupportedOperationException("Texture batches are unavailable");
+    }
+
+    /** One texture and its placement within a batch. */
+    record TextureBlock(UiTexture texture, TextureLayout layout) {}
+
     /** Replaces the contents of an existing text block. */
     void setLines(String id, List<Component> lines);
 

@@ -5,13 +5,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.vexsoft.core.api.service.registry.ServiceOwner;
 import dev.vexsoft.core.api.service.registry.VexServiceRegistry;
 import dev.vexsoft.core.paper.scheduler.VexTask;
+import dev.vexsoft.core.paper.screenui.ScreenUi.TextureBlock;
+import dev.vexsoft.core.paper.screenui.UiTexture;
+import dev.vexsoft.core.paper.screenui.layout.ScreenAnchor;
 import dev.vexsoft.core.paper.screenui.layout.TextBlockLayout;
+import dev.vexsoft.core.paper.screenui.layout.TextureLayout;
 import dev.vexsoft.core.paper.service.scheduler.ScheduleService;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -67,6 +73,23 @@ public final class ScreenUiLifecycleTest {
         assertTrue(ui.isClosed());
         assertEquals(0, test.shows);
         assertThrows(IllegalStateException.class, () -> ui.setLines("text", List.of(Component.text("B"))));
+    }
+
+    @Test
+    public void aTextureBatchUsesOneElementAndCanBeRemovedAsAUnit() {
+        Harness test = new Harness();
+        var ui = test.coordinator.open(() -> "test", test.player, "reel");
+        var sprite = UiTexture.sprite(Key.key("test:reel"), 42, 46);
+        var layout = TextureLayout.builder().anchor(ScreenAnchor.CENTER).build();
+        ui.textureBatch("cards", Collections.nCopies(160, new TextureBlock(sprite, layout)), 3);
+
+        assertEquals(1, test.queued.size());
+        test.queued.removeFirst().run();
+        assertEquals(1, test.shows);
+
+        ui.remove("cards");
+        test.queued.removeFirst().run();
+        assertEquals(1, test.hides);
     }
 
     public static final class Harness {

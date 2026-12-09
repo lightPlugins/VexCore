@@ -136,7 +136,8 @@ public record TextBlockLayout(int x, int y, int maxWidth, int lineSpacing, Horiz
             throw new IllegalArgumentException("Contributed text fonts require a static screen anchor");
         }
 
-        if (Math.abs((long) x) > 512 || (anchor == null ? y < 0 || y > 240 : y < -256 || y > 256)) {
+        if (Math.abs((long) x) > 512
+            || (anchor == null ? y < 0 || y > 240 : Math.abs((long) y) > ScreenAnchor.MAX_Y_OFFSET)) {
             throw new IllegalArgumentException("Anchor outside supported UI range");
         }
 

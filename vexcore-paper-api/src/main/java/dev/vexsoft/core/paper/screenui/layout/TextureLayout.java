@@ -75,7 +75,8 @@ public record TextureLayout(int x, int y, HorizontalAlignment horizontalAlignmen
             tint = NamedTextColor.WHITE;
         }
 
-        if (Math.abs((long) x) > 512 || (anchor == null ? y < 0 || y > 240 : y < -256 || y > 256)) {
+        if (Math.abs((long) x) > 512
+            || (anchor == null ? y < 0 || y > 240 : Math.abs((long) y) > ScreenAnchor.MAX_Y_OFFSET)) {
             throw new IllegalArgumentException("Anchor outside supported UI range");
         }
 

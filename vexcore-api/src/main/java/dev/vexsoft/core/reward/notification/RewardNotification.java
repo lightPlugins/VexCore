@@ -5,7 +5,12 @@ import java.util.Objects;
 import net.kyori.adventure.text.Component;
 
 /** Frozen presentation of an actually granted reward; a null amount denotes a custom descriptive reward. */
-public record RewardNotification(String identity, Component name, String icon, BigDecimal amount) {
+public record RewardNotification(String identity, Component name, String icon, BigDecimal amount, boolean showToast) {
+
+    /** Creates a normal delivery notification displayed in the pickup feed. */
+    public RewardNotification(String identity, Component name, String icon, BigDecimal amount) {
+        this(identity, name, icon, amount, true);
+    }
 
     /** Validates the granted reward and supplies a default icon when none is configured. */
     public RewardNotification {
@@ -23,6 +28,6 @@ public record RewardNotification(String identity, Component name, String icon, B
             || amount == null || other.amount == null) {
             throw new IllegalArgumentException("Incompatible reward notifications");
         }
-        return new RewardNotification(identity, name, icon, amount.add(other.amount));
+        return new RewardNotification(identity, name, icon, amount.add(other.amount), showToast && other.showToast);
     }
 }

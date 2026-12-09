@@ -5,6 +5,7 @@ import dev.vexsoft.core.paper.screenui.UiTexture;
 import dev.vexsoft.core.paper.screenui.animation.UiAnimation;
 import dev.vexsoft.core.paper.screenui.animation.UiTransition;
 import dev.vexsoft.core.paper.screenui.layout.HorizontalAlignment;
+import dev.vexsoft.core.paper.screenui.layout.ScreenAnchor;
 import dev.vexsoft.core.paper.screenui.layout.TextBlockLayout;
 import dev.vexsoft.core.paper.screenui.layout.TextOverflow;
 import dev.vexsoft.core.paper.screenui.layout.TextureLayout;
@@ -81,7 +82,7 @@ public final class ScreenUiRenderer {
             int width = width(glyphs);
             int y = top + lineIndex * (ScreenUiFont.HEIGHT + layout.lineSpacing());
 
-            if (layout.anchor() == null ? y > 240 : y < -256 || y > 256) {
+            if (layout.anchor() == null ? y > 240 : Math.abs((long) y) > ScreenAnchor.MAX_Y_OFFSET) {
                 throw new IllegalArgumentException("Unsupported text baseline");
             }
 

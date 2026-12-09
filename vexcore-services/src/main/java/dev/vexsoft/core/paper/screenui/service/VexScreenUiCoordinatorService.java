@@ -471,6 +471,15 @@ public final class VexScreenUiCoordinatorService implements ScreenUiCoordinatorS
         }
 
         @Override
+        public void textureBatch(String id, List<TextureBlock> textures, int layer) {
+            var rendered = Component.text();
+            for (TextureBlock block : textures) {
+                rendered.append(ScreenUiRenderer.texture(block.texture(), block.layout(), version));
+            }
+            put(id, new Element(layer, rendered.build(), null));
+        }
+
+        @Override
         public void setLines(String id, List<Component> lines) {
             synchronized (lock) {
                 if (closed) {

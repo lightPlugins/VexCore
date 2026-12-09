@@ -92,7 +92,7 @@ final class RewardAnnouncementTest {
         var range = itemReward.compile(Map.of("key", "minecraft:diamond", "amount", Map.of("min", 1, "max", 3)));
         assertEquals("1\u20133\u00D7 Diamond", PlainTextComponentSerializer.plainText().serialize(range.describe(context)));
         var selected = new PreparedRewards(List.of(new PreparedRewards.Entry("bundle",
-            new RewardOptions(0.005, "legendary_drop"), bundle)));
+            new RewardOptions(0.005126, "legendary_drop"), bundle)));
         var definitions = Map.of("legendary_drop", new RewardAnnouncement("drops.legendary",
             "minecraft:ui.toast.challenge_complete", 0.3F, 1.2F));
         assertTrue(player.atomic(value -> value, () -> {
@@ -103,8 +103,8 @@ final class RewardAnnouncementTest {
         }));
         assertEquals(6, sent.size());
         assertEquals(1, sounds.get());
-        assertEquals("  1\u00D7 Chestplate +5 (0.5 %)", PlainTextComponentSerializer.plainText().serialize(sent.get(3)));
-        assertEquals("  2\u00D7 Diamond (0.5 %)", PlainTextComponentSerializer.plainText().serialize(sent.get(4)));
+        assertEquals("  1\u00D7 Chestplate +5 (0.51 %)", PlainTextComponentSerializer.plainText().serialize(sent.get(3)));
+        assertEquals("  2\u00D7 Diamond (0.51 %)", PlainTextComponentSerializer.plainText().serialize(sent.get(4)));
         assertEquals(NamedTextColor.GOLD, sent.get(3).children().stream()
             .flatMap(RewardAnnouncementTest::components)
             .filter(child -> child instanceof TextComponent text && text.content().equals("Chestplate +5"))

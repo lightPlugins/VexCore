@@ -72,11 +72,11 @@ final class ScreenUiShaderContractTest {
         );
         assertThrows(
             IllegalArgumentException.class,
-            () -> version.textureFont(sprite, ScreenAnchor.TOP_CENTER, 257, false, 0.7)
+            () -> version.textureFont(sprite, ScreenAnchor.TOP_CENTER, ScreenAnchor.MAX_Y_OFFSET + 1, false, 0.7)
         );
         assertNotNull(ScreenUiRenderer.texture(
             sprite, TextureLayout.builder()
-                .anchor(ScreenAnchor.TOP_CENTER).x(-180).y(8).scale(0.7).build(), version
+                .anchor(ScreenAnchor.TOP_RIGHT).x(-180).y(ScreenAnchor.MAX_Y_OFFSET).scale(0.7).build(), version
         ));
     }
 
@@ -85,12 +85,13 @@ final class ScreenUiShaderContractTest {
         var font = new UiTextFont(Key.key("demo:hud/minecraft"),
             Map.of((int) '1', 6, (int) ' ', 4, (int) '.', 2, (int) '?', 6));
         var layout = TextBlockLayout.builder().anchor(ScreenAnchor.TOP_CENTER).scale(0.6)
-            .horizontalAlignment(HorizontalAlignment.CENTER).x(50).font(font).build();
+            .horizontalAlignment(HorizontalAlignment.CENTER).x(50).y(ScreenAnchor.MAX_Y_OFFSET).font(font).build();
         List<Component> text = List.of(Component.text("1 1"));
 
         var line = ScreenUiRenderer.layout(text, layout).getFirst();
         assertEquals(16, line.width());
         assertEquals(42, line.x());
+        assertEquals(ScreenAnchor.MAX_Y_OFFSET, line.y());
         var rendered = ScreenUiRenderer.text(text, layout, version);
         var glyphRun = rendered.children().stream()
             .filter(component -> component instanceof TextComponent run && run.content().equals("1 1"))
@@ -303,7 +304,8 @@ final class ScreenUiShaderContractTest {
 
     @Test
     void unsupportedAssetsAndDecorationsFailBeforePublishing() {
-        assertThrows(IllegalArgumentException.class, () -> version.textFont(ScreenAnchor.TOP_LEFT, 257));
+        assertThrows(IllegalArgumentException.class,
+            () -> version.textFont(ScreenAnchor.TOP_LEFT, ScreenAnchor.MAX_Y_OFFSET + 1));
 
         var layout = TextBlockLayout.builder().anchor(ScreenAnchor.TOP_LEFT).y(8).build();
 

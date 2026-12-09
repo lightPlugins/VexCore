@@ -215,6 +215,99 @@ vec4 vex_dialog_art_position(vec4 position, vec2 uv) {
     return position;
 }
 
+// Match BlueprintReel's path so the server can schedule each mechanical click.
+const float VEX_REEL_SPIN_START = 12.0;
+const float VEX_REEL_SPIN_STOP = 94.0;
+
+float vex_reel_scroll(float age, float end) {
+    const float brakeStart = 68.0;
+    const float brakeDistance = 188.0;
+    const float ramp = 6.0;
+    const float brakeDuration = VEX_REEL_SPIN_STOP - brakeStart;
+    if (age >= brakeStart) {
+        float remaining = max(0.0, (VEX_REEL_SPIN_STOP - age) / brakeDuration);
+        return end - brakeDistance * remaining * remaining;
+    }
+    const float spinDuration = brakeStart - VEX_REEL_SPIN_START;
+    const float brakeSpeed = 2.0 * brakeDistance / brakeDuration;
+    const float weightedTime = spinDuration * 0.5 - ramp * ramp / (6.0 * spinDuration);
+    float elapsed = max(0.0, age - VEX_REEL_SPIN_START);
+    float initialSpeed = (end - brakeDistance - brakeSpeed * weightedTime) / (spinDuration - ramp * 0.5 - weightedTime);
+    float deceleration = (brakeSpeed - initialSpeed) / spinDuration;
+    if (elapsed < ramp) {
+        return elapsed * elapsed / ramp * (initialSpeed * 0.5 + deceleration * elapsed / 3.0);
+    }
+    return initialSpeed * (elapsed - ramp * 0.5) + deceleration * (elapsed * elapsed * 0.5 - ramp * ramp / 6.0);
+}
+
+vec4 vex_reel_position(vec4 position, vec2 reference, vec2 viewport, int part, float spriteCenterOffset) {
+    // Keep the animation phases in sync with BlueprintRouletteArt.
+    const float lift = 98.0;
+    const float revealTick = 110.0;
+    ivec3 bytes = ivec3(round(Color.rgb * 255.0));
+    int payload = (bytes.r << 16) | (bytes.g << 8) | bytes.b;
+    // 250 divides the shader clock period so this also works across a day boundary.
+    float age = mod(GameTime * 24000.0 - float(payload & 255) + 250.0, 250.0);
+    if (age > 220.0) age = 0.0;
+    bool jackpot = (payload & 2097152) != 0;
+    float reveal = age - revealTick;
+    float exit = 1.0 - smoothstep(jackpot ? 144.0 : 127.0, jackpot ? 160.0 : 140.0, age);
+    float opacity = smoothstep(0.0, 4.0, age) * exit;
+    float zoom = 0.94 + 0.28 * smoothstep(VEX_REEL_SPIN_START, VEX_REEL_SPIN_STOP, age);
+    vec2 local = position.xy - reference;
+
+    if (part == 1) {
+        const float stride = 47.0;
+        float landingSlot = float((payload >> 8) & 1023);
+        float landingX = float(((payload >> 18) & 7) - 3) * 2.0;
+        float slot = round(local.x + spriteCenterOffset);
+        if (slot == landingSlot && age >= lift) {
+            // Use one pivot for the framed item throughout the jump into the reveal.
+            vec2 start = vec2(landingX, -8.0);
+            vec2 center = vec2(0.0, -15.0);
+            float progress = clamp((age - lift) / (revealTick - lift), 0.0, 1.0);
+            float back = progress - 1.0;
+            float ease = 1.0 + 2.55 * back * back * back + 1.55 * back * back;
+            vec2 flight = mix(start * zoom, center, ease);
+            flight.y -= 16.0 * sin(progress * 3.141593);
+            float elapsed = max(reveal, 0.0);
+            float spring = 0.21 * exp(-elapsed * 0.29) * sin(elapsed * 1.1);
+            local = flight + (local - vec2(slot, start.y)) * (mix(zoom, 1.63, smoothstep(0.0, 1.0, progress)) + spring);
+        } else {
+            float cardX = slot * stride - vex_reel_scroll(age, landingSlot * stride - landingX);
+            local.x += cardX - slot;
+            opacity *= smoothstep(VEX_REEL_SPIN_START, VEX_REEL_SPIN_START + 3.0, age);
+            opacity *= (1.0 - smoothstep(106.0, 138.0, abs(cardX))) * (1.0 - smoothstep(lift, lift + 8.0, age));
+            local *= zoom;
+        }
+    } else if (part == 3) {
+        opacity *= smoothstep(VEX_REEL_SPIN_START, VEX_REEL_SPIN_START + 3.0, age) * (1.0 - smoothstep(lift - 3.0, lift + 2.0, age));
+    } else if (part == 4) {
+        local *= 0.65 + 0.35 * smoothstep(0.0, 6.0, age) + 0.27 * exp(-age * 0.18) * sin(age * 0.81);
+        opacity *= 1.0 - smoothstep(9.0, 14.0, age);
+    } else if (part == 5) {
+        local.x -= 18.0 * smoothstep(VEX_REEL_SPIN_START, VEX_REEL_SPIN_STOP, age);
+        local *= zoom;
+        opacity *= smoothstep(VEX_REEL_SPIN_START, 22.0, age) * (1.0 - smoothstep(57.0, VEX_REEL_SPIN_STOP, age));
+        opacity *= 0.72 + 0.28 * sin(age * 0.7);
+    } else if (part == 6) {
+        bool opening = (payload & 4194304) != 0;
+        float wave = (payload & 8388608) != 0 ? 6.0 : 0.0;
+        float burst = opening ? age : reveal - wave;
+        float expand = smoothstep(0.0, jackpot ? 17.0 : 12.0, burst);
+        local.y += 15.0;
+        local *= (wave > 0.0 ? 0.44 : 0.33) + expand * (jackpot ? 1.04 : 0.62);
+        local.y -= 15.0;
+        opacity *= smoothstep(0.0, 2.0, burst) * (1.0 - smoothstep(9.0, jackpot ? 38.0 : 24.0, burst));
+        if (opening) opacity *= 1.0 - smoothstep(9.0, 14.0, age);
+    }
+
+    float scale = min(1.0, min((viewport.x - 12.0) / 326.0, (viewport.y - 20.0) / 172.0));
+    position.xy = reference + local * max(0.1, scale);
+    vexAnimatedColor = vec4(1.0, 1.0, 1.0, opacity * Color.a);
+    return position;
+}
+
 vec4 vex_screen_ui_position(vec4 position, vec2 uv, int vertexId) {
     int encoded = int(floor(position.y / float(VEX_STRIDE))) - VEX_BASE;
     if (encoded < 0 || encoded >= 819 * VEX_Y_COUNT) return position;
@@ -316,6 +409,15 @@ vec4 vex_screen_ui_position(vec4 position, vec2 uv, int vertexId) {
         position.y = reference.y + float(localY) + (bottom ? 3.0 : 0.0);
         vexAnimatedColor = vec4(Color.rgb, 1.0);
         vexSolidPixel = 1.0;
+    }
+    if (sprite && anchor == 4) {
+        ivec4 effect = ivec4(round(texelFetch(Sampler0, origin + ivec2(1, 0), 0) * 255.0));
+        if (effect.r == 86 && effect.g == 82 && effect.a == 1 && effect.b >= 1 && effect.b <= 6) {
+            ivec4 size = ivec4(round(texelFetch(Sampler0, origin + ivec2(1, 1), 0) * 255.0));
+            float spriteWidth = size.r == 87 && size.g == 90 && size.a == 1 ? float(size.b) : 42.0;
+            float spriteCenterOffset = spriteWidth * 0.5 - (right ? float(cell.x) : 0.0);
+            return vex_reel_position(position, reference, guiSize, effect.b, spriteCenterOffset);
+        }
     }
     // Three top lanes reserve 256 logical pixels plus a 16-pixel margin each.
     // The same transform applies to text, icons, avatar pixels and panel backgrounds.
