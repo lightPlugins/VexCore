@@ -122,8 +122,13 @@ public final class GenerateScreenUiPack {
         graphics.setClip(null);
         graphics.fillRect(0, 7 * cellHeight + 2, 8, 8);
         graphics.drawRect(cellWidth, 7 * cellHeight + 2, 7, 7);
-        rows.add("\"\\u25a0\\u25a1" + "\\u0000".repeat(30) + "\"");
-        metrics.append("9632=9\n9633=9\n");
+        int starX = 2 * cellWidth + 3;
+        int starY = 7 * cellHeight + 6;
+        graphics.drawLine(starX - 3, starY, starX + 3, starY);
+        graphics.drawLine(starX, starY - 3, starX, starY + 3);
+        graphics.fillRect(starX - 1, starY - 1, 3, 3);
+        rows.add("\"\\u25a0\\u25a1\\u2726" + "\\u0000".repeat(29) + "\"");
+        metrics.append("9632=9\n9633=9\n10022=8\n");
         graphics.dispose();
         png(root, "assets/vexcore/textures/ui/text.png", atlas);
         write(metricsRoot, "dev/vexsoft/core/paper/screenui/render/m5x7.properties", metrics.toString());

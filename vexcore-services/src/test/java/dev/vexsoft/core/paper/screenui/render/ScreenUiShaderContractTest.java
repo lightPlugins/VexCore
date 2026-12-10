@@ -258,6 +258,25 @@ final class ScreenUiShaderContractTest {
     }
 
     @Test
+    void rendersRarityStarsWithTheSamePackGlyphDuringFadeOut() throws Exception {
+        String label = "✦✦✦✦✦ LEGENDÄR";
+        var transition = UiTransition.fadeOut(42L, 8);
+        var layout = TextBlockLayout.builder().anchor(ScreenAnchor.CENTER).y(25).transition(transition).build();
+        var rendered = ScreenUiRenderer.text(List.of(Component.text(label)), layout, version);
+        var font = version.transitionTextFont(ScreenAnchor.CENTER, 25, 1.0, transition);
+        assertTrue(rendered.children().stream().anyMatch(component ->
+            component instanceof TextComponent text && text.content().equals(label) && font.equals(text.font())));
+
+        String definition = Files.readString(pack.resolve("assets/vexcore/font/" + font.value() + ".json"));
+        assertTrue(definition.contains("\\u2726"));
+        assertEquals(8, ScreenUiFont.advance('✦'));
+        var atlas = ImageIO.read(pack.resolve("assets/vexcore/textures/ui/anchored_text.png").toFile());
+        assertEquals(0x01565831, atlas.getRGB(32, 98));
+        assertEquals(0x01434f52, atlas.getRGB(32, 99));
+        assertEquals(0xffffffff, atlas.getRGB(35, 106));
+    }
+
+    @Test
     void panelUsesCenteredAlphaCanvasAndMatchingScaledAdvance() throws Exception {
         var source = ImageIO.read(pack.resolve("assets/vexcore/textures/ui/panel.png").toFile());
         var anchored = ImageIO.read(pack.resolve("assets/vexcore/textures/ui/anchored_panel.png").toFile());
